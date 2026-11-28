@@ -25,7 +25,10 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
                 var json = File.ReadAllText(mappingFile);
                 var midiMapping = JsonConvert.DeserializeObject<MidiMapping>(json);
 
-                _controlMappings = midiMapping.Commands.Select(command => new ControlMapping()
+                // a command whose control isn't listed is left out (it would otherwise get control id 0)
+                _controlMappings = midiMapping.Commands
+                    .Where(command => midiMapping.Controls.ContainsKey(command.Value))
+                    .Select(command => new ControlMapping()
                 {
                     CommandName = command.Key,
                     MidiControlId = midiMapping.Controls.FirstOrDefault(control => control.Key == command.Value).Value
@@ -67,6 +70,8 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
                     return _bassPlayer.MainVstPlugin;
                 case "MainVstPlugin2":
                     return _bassPlayer.MainVstPlugin2;
+                case "VocalSendVstPlugin":
+                    return _bassPlayer.VocalSendVstPlugin;
                 default:
                     return _bassPlayer.MainVstPlugin;
             }
@@ -157,6 +162,21 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
                     _bassPlayer.StartTrackFxSendSixteenth();
                 else
                     _bassPlayer.StopTrackFxSend();
+            }
+            else if (controlMapping.CommandName == "VocalThrow")
+            {
+                // stems (docs/stems.md): held = Full + the vocals to the vocal send; let go = Instrumental
+                if (IsControlOn(midiValue, controlMapping))
+                    _bassPlayer.StartVocalThrow();
+                else
+                    _bassPlayer.EndVocalThrow();
+            }
+            else if (controlMapping.CommandName == "ToggleInstrumental")
+            {
+                if (IsControlOn(midiValue, controlMapping))
+                    _bassPlayer.SetStemMode(_bassPlayer.StemMode == Stems.StemMode.Instrumental
+                        ? Stems.StemMode.Full
+                        : Stems.StemMode.Instrumental);
             }
             else if (controlMapping.CommandName == "FadeNow")
             {

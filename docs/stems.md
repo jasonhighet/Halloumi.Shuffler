@@ -252,7 +252,14 @@ Rules, live: a throw from Full and from Instrumental is Full while held and Inst
 
 **Edit Shuffler Details** shows whether the track's stems were found, and has **Create Stems...** (also on the library's track right-click menu).
 
-MIDI control comes later. The panel's controls map onto MIDI buttons when it does.
+**MIDI** (`BassPlayerMidiMapper`, mapped in `MidiMapping.json` like the other commands):
+
+| Command | Press | Release |
+|---|---|---|
+| `VocalThrow` | Vocal FX down: Full + the vocals to the vocal send | Vocal FX up: Instrumental, the echoes ring out |
+| `ToggleInstrumental` | Full ⇄ Instrumental (200 ms) | nothing |
+
+`VocalSendVstPlugin` can also be used under `VstCommands`, so knobs drive the vocal delay's parameters. A command whose control isn't in `Controls` is now ignored. Before, it got control id 0 and fired on anything sending 0. Tested by feeding the mapper control messages: both commands behave like the Stems strip buttons. The nanoKONTROL's scene 1 buttons are all in use, so mapping these means choosing controls to give up.
 
 ## Creating stems (step 5, built)
 
