@@ -42,7 +42,7 @@ namespace Halloumi.Shuffler.Controls
             //
             // pnlStems
             //
-            this.pnlStems.BackColor = System.Drawing.SystemColors.Control;
+            this.pnlStems.BackColor = System.Drawing.Color.White;
             this.pnlStems.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             this.pnlStems.Controls.Add(this.lblStatus);
             this.pnlStems.Controls.Add(this.flpDelay);
@@ -55,7 +55,6 @@ namespace Halloumi.Shuffler.Controls
             this.pnlStems.Name = "pnlStems";
             this.pnlStems.Padding = new System.Windows.Forms.Padding(1);
             this.pnlStems.Size = new System.Drawing.Size(600, 150);
-            this.pnlStems.Style = Halloumi.Common.Windows.Controls.PanelStyle.Content;
             this.pnlStems.TabIndex = 0;
             //
             // lblStatus
@@ -95,7 +94,7 @@ namespace Halloumi.Shuffler.Controls
             //
             // lblDelay
             //
-            this.lblDelay.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblDelay.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.lblDelay.Location = new System.Drawing.Point(10, 0);
             this.lblDelay.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.lblDelay.Name = "lblDelay";
