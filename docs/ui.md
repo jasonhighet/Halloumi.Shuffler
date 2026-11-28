@@ -252,7 +252,7 @@ Small dialog that asks for one value from a list, with an optional check box. Us
 
 Editor for a track's Shuffler details: fade-in / fade-out / skip / pre-fade-in sections (on a `TrackWave`), loop counts, track rank, track FX triggers and track samples. The "Calculate" buttons detect the tempo of the audio around the fade section (`TrackWave.DetectBpmAround`) and set the fade length to 16 beats at that tempo.
 
-The button strip shows whether the track has stems (`ShufflerApplication.GetStemStatus`). **Create Stems...** splits the track into vocals and instrumental and saves them in the stems library (`FrmCreateStems`, also on the library's track right-click menu). See [stems.md](stems.md).
+The button strip shows whether the track has stems (`ShufflerApplication.GetStemStatus`). **Create Stems...** splits the track into vocals and instrumental and saves them in the stems library (`FrmCreateStems`, also on the library's and the playlist's track right-click menus). See [stems.md](stems.md).
 
 ### frmEditTrackSamples
 

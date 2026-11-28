@@ -23,10 +23,11 @@ import traceback
 MODEL_FILE = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
 MODEL_RATE = 44100
 
-# as TalentScout: half precision and overlap 2 give the same result to -70 dB, about 3x faster
+# as TalentScout: half precision (identical to -130 dB, faster); overlap 4, the model's own (2 was about twice as
+# fast and differed by only -70 dB, but quality is preferred: stems are made at home, unhurried)
 ROFORMER_PARAMS = dict(
     use_autocast=True,
-    mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1, "overlap": 2,
+    mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1, "overlap": 4,
                  "pitch_shift": 0},
 )
 

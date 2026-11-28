@@ -250,7 +250,7 @@ Rules, live: a throw from Full and from Instrumental is Full while held and Inst
 
 **Settings.** **Stems Folder** (`StemsFolder`) on the settings screen. Empty means no stems.
 
-**Edit Shuffler Details** shows whether the track's stems were found, and has **Create Stems...** (also on the library's track right-click menu).
+**Edit Shuffler Details** shows whether the track's stems were found, and has **Create Stems...** (also on the library's and the playlist's track right-click menus).
 
 **MIDI** (`BassPlayerMidiMapper`, mapped in `MidiMapping.json` like the other commands):
 
@@ -265,7 +265,7 @@ Rules, live: a throw from Full and from Instrumental is Full while held and Inst
 
 **Create Stems...** splits tracks into vocals and instrumental, from:
 - the button on **Edit Shuffler Details** (that track);
-- the library's track right-click menu (all the selected tracks).
+- the library's and the playlist's track right-click menus (all the selected tracks).
 
 Both open `Forms/FrmCreateStems.cs`, a modal window showing the track it's on ("Track 2 of 5"), how long it has taken, and **Stop**. It's modal on purpose: separating works the GPU hard, and audio played at the same time glitches. Stems are made at home, not live (the live machine has no GPU; the stems folder is copied over with the library).
 
@@ -278,12 +278,12 @@ How a track is done (`Halloumi.BassEngine/Stems/StemSeparator.cs`, through `Shuf
 
 1. BASS decodes the track with the playback flags to a 32-bit float WAV in the temp folder, so the stems line up from sample 0.
 2. `Separator/separate_stems.py` (copied next to the exe) runs, at below-normal priority, in **TalentScout's separator environment**: `%LOCALAPPDATA%\TalentScout\separator`, with Python, audio-separator, CUDA torch, the models and ffmpeg, made by TalentScout's `tools\setup-separator.ps1`. There's no Shuffler setting for it. If it's missing, Create Stems says so (`WhyStemsCantBeCreated`).
-   - Model: BS-Roformer (`model_bs_roformer_ep_317_sdr_12.9755.ckpt`), with TalentScout's settings (half precision, overlap 2).
+   - Model: BS-Roformer (`model_bs_roformer_ep_317_sdr_12.9755.ckpt`), with half precision (identical to −130 dB, faster) and the model's own overlap of 4. Overlap 2, TalentScout's original setting, was about twice as fast and differed by only −70 dB, but quality is preferred (2026-11-29; TalentScout now uses 4 too).
    - The stems come back at the track's rate and length as float WAVs, scaled so vocals + instrumental match the track's level. audio-separator scales loud tracks down, and its normalisation can't be switched off.
 3. `StemImporter.Analyse` checks they line up: the same offset at both places, offset 0, and at least 20 dB match. BS-Roformer predicts each stem on its own, so vocals + instrumental cancel the track by about 40 dB (UVR's instrumental is the track minus the vocals: 70+ dB). A wrong or broken result is far below 20.
 4. `StemImporter.Import` writes the FLACs (offset 0), and `ReloadStems` hooks them in if the track is loaded.
 
-**Test (2026-11-29, RTX 3070):** Whole Lotta Love (4:24) took 60 s, 46 s of it the separation. Offset 0, match 39.5 dB, level correction ×1.02. Against the UVR-made stems: instrumental 40 dB apart, vocals 29 dB. Stopped after 8 s: cancelled, no files.
+**Test (2026-11-29, RTX 3070):** Whole Lotta Love (4:24) took 120 s at overlap 4, 103 s of it the separation (60 s and 46 s at overlap 2). Offset 0, match 40.2 dB, level correction ×1.02. Against the UVR-made stems: instrumental 40 dB apart, vocals 29 dB. Stopped after 8 s: cancelled, no files.
 
 ## Saving switch points (later)
 
