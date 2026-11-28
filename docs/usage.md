@@ -2,6 +2,20 @@
 
 This document describes the real-world usage patterns and goals behind the Halloumi Shuffler, to provide context for feature development and prioritisation.
 
+## Three ways it's used, and where
+
+| Mode | What | Machine |
+|---|---|---|
+| **Getting tracks ready** | Phases 1–3 below: library, fade points, mix ratings. Also creating stems, and recording mixes at home (Phase 5, home session). | Home PC, with a GPU |
+| **Live DJing** | Phase 5, live performance: manual mixing, samples, FX sends, stems (Full / Instrumental, vocal throws). | A separate laptop, **no GPU** |
+| **BBQ mode** | Phase 4: unattended playback, plays saved mixes automatically. | Either |
+
+What this means for features:
+
+- **Anything GPU-heavy is done at home, never live.** Creating stems runs a separation model on the GPU, and heavy GPU work makes audio played at the same time glitch. Shuffler blocks while it creates stems, and that's fine because it's preparation, not performance.
+- **The live laptop gets copies.** The library and the stems folder are copied over from the home PC. Everything the live features need must work from those files alone. For example, stem playback only reads the FLACs in the stems folder.
+- **Missing files are ignored, not errors.** If a machine doesn't have a track's stems (or has no Stems Folder set), the Stems controls are just greyed out, and nothing about the track is changed. That's because the same library is used on machines with different files.
+
 ---
 
 ## Phase 1 — Library management
@@ -19,6 +33,7 @@ The most technically demanding phase. Each song must have its fade-in and fade-o
 - Define **FadeOutStart / FadeOutEnd** — the section that fades down at the end when mixing out
 - Optionally define a **SkipStart / SkipEnd** section to trim a middle portion of the song
 - Goal is to make mixed tracks run **2–3 minutes** (some genres 3–4+ minutes)
+- For chosen tracks, **Create Stems** (Edit Shuffler Details, or right-click in the library) splits them into vocals and instrumental for dub mode. It takes about a minute a track on the home PC's GPU, and is never done while DJing. See [stems.md](stems.md)
 
 **Critical constraint:** fade points must land exactly on the beat. The BPM is derived from these points — if they are off-beat, the BPM will be wrong and the track will mix incorrectly with everything else.
 
@@ -71,6 +86,7 @@ Used for live performance or personal recording sessions.
 - **Manual crossfade control** — the DJ drives the crossfade slider by hand
 - **Sample launch** — buttons trigger pre-loaded samples mid-mix
 - **FX sends** — delay effects can be triggered manually
+- **Stems (dub mode)** — for tracks with stems: switch between the full track and its instrumental, and throw the vocals to their own delay (Vocal FX). Works from the start of the current track's fade-in until its fade-out. Stems are created at home (Create Stems) and copied to the live laptop. See [stems.md](stems.md)
 - **Record mode** — after performing a mix, the DJ presses a button to save the recorded crossfade curve, sample triggers, and FX timings to the track's XML file
 - On subsequent passive playbacks, the saved performance is replayed automatically
 
