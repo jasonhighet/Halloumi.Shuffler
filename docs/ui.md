@@ -96,7 +96,7 @@ When the Shuffler filter is **Yes**, the grid swaps Album and Track # for the Sh
 
 Shows the current state of the effects chain and mixer channels. `TrackMixerControl` handles the per-track mixing interface (volume, crossfade position).
 
-`Controls/StemsControl.cs` is the **Stems** strip under the Track Mixer: **Full** / **Instrumental** for the current track's stems (dub mode), through `ShufflerApplication.GetStemPlayback()` / `SetStemMode()`. See [stems.md](stems.md).
+`Controls/StemsControl.cs` is the **Stems** strip above Track FX (top of the track mixer column): **Full** / **Instrumental** for the current track's stems (dub mode), through `ShufflerApplication.GetStemPlayback()` / `SetStemMode()`. See [stems.md](stems.md).
 
 `Controls/MixOverviewControl.cs` is the waveform strip across the top of the Mixer view, above a draggable splitter. The top row is the current track. The bottom row holds the end of the previous track (under the current track's fade-in) and the next track (under its fade-out). Each is shown as heard, with the fade sections shaded. It gets its data from `ShufflerApplication.GetMixOverview()` and `GetWaveformPeaks()`. See [mixer-waveform.md](mixer-waveform.md).
 

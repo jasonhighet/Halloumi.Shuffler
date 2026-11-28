@@ -184,7 +184,7 @@ API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStem
 
 ## Controls (step 4)
 
-Built: `Controls/StemsControl.cs`, a **Stems** strip along the bottom of the track mixer's side of the **Mixer** view, under the Track Mixer. It has **Full** and **Instrumental** toggle buttons and a status line. It polls `ShufflerApplication.GetStemPlayback()` four times a second, because whether the mode can change depends on where the track is. **Instrumental** is greyed out during fades ("Not during fades."), and both buttons are greyed out when the current track has no stems (the status says why).
+Built: `Controls/StemsControl.cs`, a **Stems** strip at the top of the track mixer's side of the **Mixer** view, above Track FX, so Stems, Track FX and manual mixing are close together. It has **Full** and **Instrumental** toggle buttons and a status line. It polls `ShufflerApplication.GetStemPlayback()` four times a second, because whether the mode can change depends on where the track is. **Instrumental** is greyed out during fades ("Not during fades."), and both buttons are greyed out when the current track has no stems (the status says why).
 
 The design, with the parts still to come. Mouse controls, no keyboard shortcuts:
 
