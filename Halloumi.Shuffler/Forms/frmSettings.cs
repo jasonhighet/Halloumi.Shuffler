@@ -21,6 +21,7 @@ namespace Halloumi.Shuffler.Forms
             txtAnalogXScratchFolder.Text = settings.AnalogXScratchFolder;
             txtKeyFinderFolder.Text = settings.KeyFinderFolder;
             txtLoopFolder.Text = settings.LoopLibraryFolder;
+            txtStemsFolder.Text = settings.StemsFolder;
         }
 
         private void btnOK_Click(object sender, EventArgs e)
@@ -33,6 +34,7 @@ namespace Halloumi.Shuffler.Forms
             settings.AnalogXScratchFolder = txtAnalogXScratchFolder.Text;
             settings.KeyFinderFolder = txtKeyFinderFolder.Text;
             settings.LoopLibraryFolder = txtLoopFolder.Text;
+            settings.StemsFolder = txtStemsFolder.Text;
 
             settings.Save();
             DialogResult = DialogResult.OK;

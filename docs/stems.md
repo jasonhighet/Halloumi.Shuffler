@@ -5,7 +5,7 @@ Remixing the current track live from pre-rendered stems: switch between the full
 | Step | What it adds | Status |
 |---|---|---|
 | 0 | Alignment test: do stems made in Ultimate Vocal Remover (UVR) line up with what BASS plays? | Done: not always, see below |
-| 1 | Stems folder setting, stem lookup, FLAC plug-in, importing (aligning) UVR stems | Planned |
+| 1 | Stems folder setting, stem lookup, FLAC plug-in, importing (aligning) UVR stems | Built |
 | 2 | Stem playback on the current track: Full ⇄ Instrumental | Planned |
 | 3 | Vocal send: the vocals through one VST into the speakers | Planned |
 | 4 | Stems panel on the Mixer view | Planned |
@@ -84,6 +84,22 @@ Playback can then rely on stems being exactly the original's length and in step 
 
 Generated stems (step 5) are aligned by construction: the worker is given a WAV decoded by BASS.
 
+### Importing (step 1, built)
+
+**Edit Shuffler Details** shows the track's stem status in its button strip, next to **Import Stems...**:
+
+1. Choose the stem files (WAV or FLAC), one per stem type, with the type in the file name. UVR's `..._(Vocals).wav` / `..._(Instrumental).wav` match as they are. Stems already in the library can be chosen too, to re-align them.
+2. `StemImporter.Analyse` (in the background, under a second) lines the sum of the stems up against the track at a third and two thirds of the way in. It searches ±5,000 samples (±113 ms) over 2 s windows, and skips silent places.
+3. A confirmation shows the offset and the match at each place, and where the stems will be saved:
+   - both places agree and match by at least 40 dB: a normal Yes / No, default Yes;
+   - a poor match: a warning, default No (they may be from another version of the track);
+   - the places disagree (drift, or the wrong track): refused.
+4. `StemImporter.Import` writes each stem to a temporary file, checks that it came out the track's length, and only then swaps all of them in.
+
+Code: `Halloumi.BassEngine/Stems/` (`StemType`, `StemLibrary`, `StemImporter`), called through `ShufflerApplication` (`GetStemStatus`, `GetStemFile`, `AnalyseStemsAsync`, `ImportStemsAsync`, `ApplyStemsFolder`). `AudioEngineHelper.StartAudioEngine` loads `bassflac.dll` (`FlacSupported`).
+
+Tested headless 2026-11-29 against the real files: Whole Lotta Love's UVR WAVs analysed as offset 529 at both places (75–78 dB) in 0.8 s, and imported in 2.6 s to files identical to the hand-made ones. The library FLACs re-analyse as offset 0. Stems from another track are refused (inconsistent offsets, −7.5 dB).
+
 The test harness was a throwaway: a small x86 exe against the deployed `Halloumi.Shuffler.AudioEngine.dll` plus `bassflac.dll`. The import (step 1) does the same work.
 
 ### Stems in the library so far
@@ -158,7 +174,7 @@ On the **Mixer** view, alongside the track mixer and the sampler (not on the mai
 
 **Settings.** A new **Stems folder** setting (`StemsFolder`) on the settings screen, next to the Shuffler folder. Default empty, which means no stems.
 
-**Edit Shuffler Details** shows whether the track's stems were found, so you can check a track before playing it.
+**Edit Shuffler Details** shows whether the track's stems were found, and imports them (see [Importing](#importing-step-1-built)).
 
 MIDI control comes later. The panel's controls map onto MIDI buttons when it does.
 

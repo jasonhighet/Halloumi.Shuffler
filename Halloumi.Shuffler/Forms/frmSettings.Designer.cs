@@ -33,6 +33,7 @@
             Halloumi.Common.Windows.Controls.FolderSelectButton fsbAnalogXScratchFolder;
             Halloumi.Common.Windows.Controls.FolderSelectButton fsbKeyFinderFolder;
             Halloumi.Common.Windows.Controls.FolderSelectButton fsbLoopLibraryFolder;
+            Halloumi.Common.Windows.Controls.FolderSelectButton fsbStemsFolder;
             this.txtWinampPluginFolder = new Halloumi.Common.Windows.Controls.TextBox();
             this.txtAnalogXScratchFolder = new Halloumi.Common.Windows.Controls.TextBox();
             this.txtKeyFinderFolder = new Halloumi.Common.Windows.Controls.TextBox();
@@ -62,10 +63,13 @@
             this.kryptonManager1 = new ComponentFactory.Krypton.Toolkit.KryptonManager(this.components);
             this.label1 = new Halloumi.Common.Windows.Controls.Label();
             this.txtLoopFolder = new Halloumi.Common.Windows.Controls.TextBox();
+            this.lblStemsFolder = new Halloumi.Common.Windows.Controls.Label();
+            this.txtStemsFolder = new Halloumi.Common.Windows.Controls.TextBox();
             fsbWinampPluginFolder = new Halloumi.Common.Windows.Controls.FolderSelectButton();
             fsbAnalogXScratchFolder = new Halloumi.Common.Windows.Controls.FolderSelectButton();
             fsbKeyFinderFolder = new Halloumi.Common.Windows.Controls.FolderSelectButton();
             fsbLoopLibraryFolder = new Halloumi.Common.Windows.Controls.FolderSelectButton();
+            fsbStemsFolder = new Halloumi.Common.Windows.Controls.FolderSelectButton();
             this.flpButtons.SuspendLayout();
             this.pnlButtons.SuspendLayout();
             this.tableLayoutPanel1.SuspendLayout();
@@ -191,7 +195,7 @@
             // linLine
             // 
             this.linLine.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.linLine.Location = new System.Drawing.Point(0, 394);
+            this.linLine.Location = new System.Drawing.Point(0, 446);
             this.linLine.Margin = new System.Windows.Forms.Padding(4);
             this.linLine.Name = "linLine";
             this.linLine.Size = new System.Drawing.Size(695, 2);
@@ -202,7 +206,7 @@
             this.pnlButtons.BackColor = System.Drawing.SystemColors.Control;
             this.pnlButtons.Controls.Add(this.flpButtons);
             this.pnlButtons.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.pnlButtons.Location = new System.Drawing.Point(0, 396);
+            this.pnlButtons.Location = new System.Drawing.Point(0, 448);
             this.pnlButtons.Margin = new System.Windows.Forms.Padding(4);
             this.pnlButtons.Name = "pnlButtons";
             this.pnlButtons.Size = new System.Drawing.Size(695, 53);
@@ -268,7 +272,7 @@
             this.pnlMain.Margin = new System.Windows.Forms.Padding(4);
             this.pnlMain.Name = "pnlMain";
             this.pnlMain.Padding = new System.Windows.Forms.Padding(13, 12, 13, 12);
-            this.pnlMain.Size = new System.Drawing.Size(695, 394);
+            this.pnlMain.Size = new System.Drawing.Size(695, 446);
             this.pnlMain.Style = Halloumi.Common.Windows.Controls.PanelStyle.Content;
             this.pnlMain.TabIndex = 35;
             // 
@@ -299,19 +303,23 @@
             this.tblMain.Controls.Add(this.txtKeyFinderFolder, 1, 5);
             this.tblMain.Controls.Add(this.txtAnalogXScratchFolder, 1, 4);
             this.tblMain.Controls.Add(this.label1, 0, 6);
+            this.tblMain.Controls.Add(this.lblStemsFolder, 0, 7);
+            this.tblMain.Controls.Add(this.txtStemsFolder, 1, 7);
+            this.tblMain.Controls.Add(fsbStemsFolder, 2, 7);
             this.tblMain.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tblMain.Location = new System.Drawing.Point(13, 12);
             this.tblMain.Margin = new System.Windows.Forms.Padding(4);
             this.tblMain.Name = "tblMain";
-            this.tblMain.RowCount = 7;
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14.28528F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14.28528F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14.28386F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14.28386F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14.28472F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14.28757F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14.28941F));
-            this.tblMain.Size = new System.Drawing.Size(669, 370);
+            this.tblMain.RowCount = 8;
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.5F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.5F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.5F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.5F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.5F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.5F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.5F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.5F));
+            this.tblMain.Size = new System.Drawing.Size(669, 422);
             this.tblMain.TabIndex = 9;
             // 
             // label7
@@ -517,6 +525,44 @@
             this.txtLoopFolder.TabIndex = 39;
             this.txtLoopFolder.TabStop = false;
             // 
+            // lblStemsFolder
+            // 
+            this.lblStemsFolder.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblStemsFolder.ForeColor = System.Drawing.Color.White;
+            this.lblStemsFolder.Location = new System.Drawing.Point(4, 364);
+            this.lblStemsFolder.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.lblStemsFolder.Name = "lblStemsFolder";
+            this.lblStemsFolder.Padding = new System.Windows.Forms.Padding(0, 6, 0, 0);
+            this.lblStemsFolder.Size = new System.Drawing.Size(230, 33);
+            this.lblStemsFolder.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
+            this.lblStemsFolder.TabIndex = 40;
+            this.lblStemsFolder.Text = "Stems Folder:";
+            // 
+            // txtStemsFolder
+            // 
+            this.txtStemsFolder.Dock = System.Windows.Forms.DockStyle.Top;
+            this.txtStemsFolder.ErrorMessage = "Please enter a stems folder";
+            this.txtStemsFolder.ErrorProvider = null;
+            this.txtStemsFolder.Location = new System.Drawing.Point(195, 368);
+            this.txtStemsFolder.Margin = new System.Windows.Forms.Padding(4);
+            this.txtStemsFolder.MaximumValue = 2147483647D;
+            this.txtStemsFolder.MinimumValue = -2147483648D;
+            this.txtStemsFolder.Name = "txtStemsFolder";
+            this.txtStemsFolder.ReadOnly = true;
+            this.txtStemsFolder.Size = new System.Drawing.Size(408, 27);
+            this.txtStemsFolder.TabIndex = 41;
+            this.txtStemsFolder.TabStop = false;
+            // 
+            // fsbStemsFolder
+            // 
+            fsbStemsFolder.AssociatedControl = this.txtStemsFolder;
+            fsbStemsFolder.Location = new System.Drawing.Point(611, 368);
+            fsbStemsFolder.Margin = new System.Windows.Forms.Padding(4);
+            fsbStemsFolder.Name = "fsbStemsFolder";
+            fsbStemsFolder.Size = new System.Drawing.Size(36, 30);
+            fsbStemsFolder.TabIndex = 42;
+            fsbStemsFolder.Values.Text = "...";
+            // 
             // FrmSettings
             // 
             this.AcceptButton = this.btnOK;
@@ -524,7 +570,7 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.CancelButton = this.btnCancel;
-            this.ClientSize = new System.Drawing.Size(695, 449);
+            this.ClientSize = new System.Drawing.Size(695, 501);
             this.Controls.Add(this.pnlMain);
             this.Controls.Add(this.linLine);
             this.Controls.Add(this.pnlButtons);
@@ -580,5 +626,7 @@
         private Halloumi.Common.Windows.Controls.TextBox txtKeyFinderFolder;
         private Common.Windows.Controls.TextBox txtLoopFolder;
         private Common.Windows.Controls.Label label1;
+        private Common.Windows.Controls.Label lblStemsFolder;
+        private Common.Windows.Controls.TextBox txtStemsFolder;
     }
 }

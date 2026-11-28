@@ -14,6 +14,7 @@ namespace Halloumi.Shuffler.Forms
         {
             LibraryFolder = "";
             LoopLibraryFolder = "";
+            StemsFolder = "";
             ShufflerFolder = "";
             WaPluginsFolder = "";
             VstPluginsFolder = "";
@@ -78,6 +79,11 @@ namespace Halloumi.Shuffler.Forms
         public string LibraryFolder { get; set; }
 
         public string LoopLibraryFolder { get; set; }
+
+        /// <summary>
+        ///     The stems library: &lt;StemsFolder&gt;\&lt;Artist&gt;\&lt;Title&gt; [Vocals].flac. Empty means no stems.
+        /// </summary>
+        public string StemsFolder { get; set; }
 
         public string ShufflerFolder { get; set; }
 

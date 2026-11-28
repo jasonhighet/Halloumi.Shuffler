@@ -125,6 +125,8 @@
             btnOK = new Halloumi.Common.Windows.Controls.Button();
             pnlButtons = new Halloumi.Common.Windows.Controls.Panel();
             flowLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
+            btnImportStems = new Halloumi.Common.Windows.Controls.Button();
+            lblStems = new Halloumi.Common.Windows.Controls.Label();
             flpButtonsLeft = new System.Windows.Forms.FlowLayoutPanel();
             label6 = new Halloumi.Common.Windows.Controls.Label();
             cmbOutput = new Halloumi.Common.Windows.Controls.ComboBox();
@@ -159,6 +161,7 @@
             flpButtonsRight.SuspendLayout();
             pnlButtons.SuspendLayout();
             flpButtonsLeft.SuspendLayout();
+            flowLayoutPanel1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)cmbOutput).BeginInit();
             tableLayoutPanel1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)comboBox1).BeginInit();
@@ -1417,13 +1420,39 @@
             // flowLayoutPanel1
             // 
             flowLayoutPanel1.BackColor = System.Drawing.Color.Transparent;
+            flowLayoutPanel1.Controls.Add(btnImportStems);
+            flowLayoutPanel1.Controls.Add(lblStems);
             flowLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Left;
             flowLayoutPanel1.Location = new System.Drawing.Point(407, 2);
             flowLayoutPanel1.Margin = new System.Windows.Forms.Padding(6);
             flowLayoutPanel1.Name = "flowLayoutPanel1";
             flowLayoutPanel1.Padding = new System.Windows.Forms.Padding(10, 9, 0, 9);
-            flowLayoutPanel1.Size = new System.Drawing.Size(395, 76);
+            flowLayoutPanel1.Size = new System.Drawing.Size(1400, 76);
             flowLayoutPanel1.TabIndex = 2;
+            // 
+            // btnImportStems
+            // 
+            btnImportStems.Location = new System.Drawing.Point(17, 17);
+            btnImportStems.Margin = new System.Windows.Forms.Padding(7, 8, 7, 8);
+            btnImportStems.Name = "btnImportStems";
+            btnImportStems.Size = new System.Drawing.Size(220, 46);
+            btnImportStems.TabIndex = 0;
+            btnImportStems.Text = "Import Stems...";
+            btnImportStems.Click += btnImportStems_Click;
+            // 
+            // lblStems
+            // 
+            lblStems.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 0);
+            lblStems.ForeColor = System.Drawing.SystemColors.ControlText;
+            lblStems.Location = new System.Drawing.Point(250, 9);
+            lblStems.Margin = new System.Windows.Forms.Padding(6, 0, 6, 0);
+            lblStems.Name = "lblStems";
+            lblStems.Padding = new System.Windows.Forms.Padding(6, 0, 0, 0);
+            lblStems.Size = new System.Drawing.Size(1100, 62);
+            lblStems.Style = Common.Windows.Controls.LabelStyle.Caption;
+            lblStems.TabIndex = 1;
+            lblStems.Text = "Stems:";
+            lblStems.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // flpButtonsLeft
             // 
@@ -1585,6 +1614,7 @@
             flpButtonsRight.ResumeLayout(false);
             pnlButtons.ResumeLayout(false);
             flpButtonsLeft.ResumeLayout(false);
+            flowLayoutPanel1.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)cmbOutput).EndInit();
             tableLayoutPanel1.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)comboBox1).EndInit();
@@ -1686,6 +1716,8 @@
         private System.Windows.Forms.ColumnHeader colSample;
         private Halloumi.Common.Windows.Controls.Button btnRenameSample;
         private System.Windows.Forms.FlowLayoutPanel flowLayoutPanel1;
+        private Halloumi.Common.Windows.Controls.Button btnImportStems;
+        private Halloumi.Common.Windows.Controls.Label lblStems;
         private System.Windows.Forms.Panel panel5;
         private Common.Windows.Controls.Button btnCopyRight;
         private System.Windows.Forms.Panel panel2;

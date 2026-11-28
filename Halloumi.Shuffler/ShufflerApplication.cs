@@ -13,6 +13,7 @@ using Halloumi.Shuffler.AudioEngine.Channels;
 using Halloumi.Shuffler.AudioEngine.Helpers;
 using Halloumi.Shuffler.AudioEngine.Midi;
 using Halloumi.Shuffler.AudioEngine.Plugins;
+using Halloumi.Shuffler.AudioEngine.Stems;
 using Halloumi.Shuffler.AudioLibrary;
 using Halloumi.Shuffler.AudioLibrary.Helpers;
 using Halloumi.Shuffler.AudioLibrary.Models;
@@ -306,6 +307,7 @@ namespace Halloumi.Shuffler
 
             LoopLibrary.Initialize(s.LoopLibraryFolder);
             BassPlayer.LoopFolder = s.LoopLibraryFolder;
+            ApplyStemsFolder();
 
             ShuffleAfterShuffling = s.ShuffleAfterShuffling;
             Mono = s.Mono;
@@ -797,6 +799,38 @@ namespace Halloumi.Shuffler
         public void CopyAudioFromAnotherTrack(Track track, string sourceFilename) => Library.CopyAudioFromAnotherTrack(track, sourceFilename);
 
         public string GetLibraryFolder() => Library.LibraryFolder;
+
+        // ── Stems (docs/stems.md) ────────────────────────────────────────────
+
+        /// <summary>Points the stems library at the Stems Folder setting (at start-up and after Settings).</summary>
+        public void ApplyStemsFolder() => StemLibrary.Folder = Settings.Default.StemsFolder ?? "";
+
+        /// <summary>Whether the track has stems that can be used, and if not, why not.</summary>
+        public StemStatus GetStemStatus(string filename)
+        {
+            var track = Library.GetTrackByFilename(filename);
+            if (track == null) return new StemStatus { Message = "The track isn't in the library." };
+            return StemLibrary.GetStatus(track.Filename, track.Artist, track.Title);
+        }
+
+        /// <summary>Where the track's stem is, or would be imported to. Null when no stems folder is set.</summary>
+        public string GetStemFile(string filename, StemType type)
+        {
+            var track = Library.GetTrackByFilename(filename);
+            return track == null ? null : StemLibrary.GetStemFile(track.Artist, track.Title, type);
+        }
+
+        /// <summary>How stems made elsewhere line up with the track. Takes a few seconds.</summary>
+        public Task<StemImportAnalysis> AnalyseStemsAsync(string filename, IDictionary<StemType, string> stemFiles)
+            => Task.Run(() => StemImporter.Analyse(filename, stemFiles));
+
+        /// <summary>Lines the stems up by the offset and saves them in the stems library as FLAC.</summary>
+        public Task ImportStemsAsync(string filename, IDictionary<StemType, string> stemFiles, int offsetFrames)
+        {
+            var track = Library.GetTrackByFilename(filename);
+            if (track == null) throw new InvalidOperationException("The track isn't in the library.");
+            return Task.Run(() => StemImporter.Import(track.Filename, track.Artist, track.Title, stemFiles, offsetFrames));
+        }
 
         public void ImportExternalShufflerTracks(string folder) => Library.ImportExternalShufflerTracks(folder);
 

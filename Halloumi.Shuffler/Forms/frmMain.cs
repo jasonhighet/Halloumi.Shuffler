@@ -604,7 +604,7 @@ namespace Halloumi.Shuffler.Forms
         public void mnuSettings_Click(object sender, EventArgs e)
         {
             var settings = new FrmSettings();
-            settings.ShowDialog();
+            if (settings.ShowDialog() == DialogResult.OK) _application.ApplyStemsFolder();
         }
 
         /// <summary>

@@ -51,7 +51,21 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
 
             SetDevice(mainDevice);
 
+            LoadFlacPlugin();
+
             _engineStarted = true;
+        }
+
+        /// <summary>
+        ///     True when bassflac.dll is loaded. Without it BASS opens FLAC through Media Foundation, which
+        ///     gets the length of a stem wrong, so stems are only used when this is true.
+        /// </summary>
+        public static bool FlacSupported { get; private set; }
+
+        private static void LoadFlacPlugin()
+        {
+            var plugin = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bassflac.dll");
+            FlacSupported = System.IO.File.Exists(plugin) && Bass.BASS_PluginLoad(plugin) != 0;
         }
 
         /// <summary>

@@ -16,6 +16,7 @@ They are loaded by `ShufflerApplication.LoadSettings()` and saved by `ShufflerAp
 | `WaPluginsFolder` | Folder browsed when selecting a WinAmp DSP plugin |
 | `VstPluginsFolder` | Folder browsed when selecting a VST plugin `.dll` |
 | `LoopLibraryFolder` | Folder containing `.wav` loop files for the loop library |
+| `StemsFolder` | The stems library: `<Artist>\<Title> [Vocals].flac` etc. Empty means no stems. See [stems.md](stems.md) |
 | `ExportPlaylistFolder` | Default destination when exporting playlists |
 | `KeyFinderFolder` | Path to the external key-detection tool |
 | `AnalogXScratchFolder` | Path to the AnalogX Scratch effect |
