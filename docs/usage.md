@@ -7,7 +7,7 @@ This document describes the real-world usage patterns and goals behind the Hallo
 | Mode | What | Machine |
 |---|---|---|
 | **Getting tracks ready** | Phases 1–3 below: library, fade points, mix ratings. Also creating stems, and recording mixes at home (Phase 5, home session). | Home PC, with a GPU |
-| **Live DJing** | Phase 5, live performance: manual mixing, samples, FX sends, stems (Full / Instrumental, vocal throws). | A separate laptop, **no GPU** |
+| **Live DJing** | Phase 5, live performance: manual mixing, samples, FX sends, stems (Full / Instrumental, vocal throws). Often played from a **MIDI controller**, so live controls should be mappable to MIDI. | A separate laptop, **no GPU** |
 | **BBQ mode** | Phase 4: unattended playback, plays saved mixes automatically. | Either |
 
 What this means for features:
