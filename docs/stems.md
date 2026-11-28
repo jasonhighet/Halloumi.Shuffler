@@ -1,0 +1,185 @@
+# Stems (dub mode)
+
+Remixing the current track live from pre-rendered stems: switch between the full track and its instrumental, and send the vocals to their own effect. This is the first cut. Its design leaves room for more stems (drums, bass, other) later.
+
+| Step | What it adds | Status |
+|---|---|---|
+| 0 | Alignment test: do stems made in Ultimate Vocal Remover (UVR) line up with what BASS plays? | Done: not always, see below |
+| 1 | Stems folder setting, stem lookup, FLAC plug-in, importing (aligning) UVR stems | Planned |
+| 2 | Stem playback on the current track: Full ⇄ Instrumental | Planned |
+| 3 | Vocal send: the vocals through one VST into the speakers | Planned |
+| 4 | Stems panel on the Mixer view | Planned |
+| 5 | Generating stems from Shuffler | Later |
+| — | Saving switch points, MIDI control, more stem types, stems in transitions | Later, separate |
+
+## What it does
+
+A track has stems if its stem files are in the stems library (see [Files](#files)). While such a track is the current track, and it isn't in a fade, the Stems panel offers:
+
+- **Full / Instrumental.** Full plays the original track. Instrumental plays the instrumental stem. Switching is a quick fade (about 200 ms, like pushing a fader up fast), not a hard cut.
+- **Vocal FX.** Sends the vocals stem to the vocal send's effect (one VST, usually a delay). It works in either mode:
+  - Full + Vocal FX: the track as normal, with the vocal delay on top.
+  - Instrumental + Vocal FX: the backing with only the echoes of the vocal, the classic dub move.
+  Closing the send stops feeding the effect. Whatever is already in the delay rings out.
+
+Nothing is saved. It's a live performance tool for now (see [Saving switch points](#saving-switch-points-later)).
+
+## Files
+
+### Naming
+
+Stems are found by **artist and title**, the same way Shuffler identifies tracks everywhere else (tracks with the same artist and title are kept as the same audio):
+
+```
+<StemsFolder>\<Artist>\<Title> [Vocals].flac
+<StemsFolder>\<Artist>\<Title> [Instrumental].flac
+```
+
+For example `C:\Users\jason\OneDrive\Music\Stems\Roslyn Sweat & The Paragons\Blackbird [Vocals].flac`.
+
+- Characters that aren't allowed in file names are replaced in the artist and title the same way everywhere (one helper, used both for looking up and for writing).
+- Stems are made for a few chosen tracks, not the whole library. A track has stems if **both** files are there.
+- Later stem types follow the same pattern: `[Drums]`, `[Bass]`, `[Other]`.
+
+### Checking a stem
+
+When stems are loaded, each stem's length in samples must equal the original's (as BASS decodes them), and so must its sample rate. If either differs, the track is treated as having no stems and the Stems panel says why. That's the only check. A stem made from a different master would pass it but sound wrong, and that is up to the user.
+
+### FLAC needs the bassflac plug-in
+
+Stems are stored as 16-bit FLAC (about 30 MB per minute for both stems). BASS has no FLAC decoder of its own. Without the `bassflac` plug-in it falls back to Windows Media Foundation, which in testing reported the Blackbird stems as **18,816 frames (0.43 s) shorter** than they are (ffprobe gives the same length as the WAVs). So the x86 `bassflac.dll` is in `Components\Bass.Net` (copied to the build output like the other BASS DLLs), and step 1 loads it with `BASS_PluginLoad` when the engine starts. The length check above catches it if the plug-in is missing.
+
+`bassflac` 2.4.6 is newer than Shuffler's `bass.dll` (2.4.17, from 2022), but it loads and works with it. With the plug-in, both test tracks' stems decode at their full length. BASS doesn't need upgrading for this feature.
+
+**Writing FLAC** (importing) uses `bassenc_flac.dll` 2.4.5 (x86, also in `Components\Bass.Net`) through Shuffler's existing `bassenc` 2.4.16 and Bass.Net's `BassEnc_Flac` wrapper, so no external tool (ffmpeg) is needed. Tested 2026-11-29:
+
+- decode UVR's 16-bit WAV with BASS (not as float, so the samples pass through untouched);
+- set the position past the offset;
+- `BASS_Encode_FLAC_StartFile(handle, "--compression-level-8", BASS_ENCODE_AUTOFREE, file)`;
+- pull the decode channel to the end.
+
+The result was identical, sample for sample, to the same stem trimmed and encoded by ffmpeg, and lined up with the original at offset 0. Each stem of a 4½-minute track took about 1.2 s.
+
+### Alignment test (step 0)
+
+Stems need to line up with what BASS plays, to the sample, or switching between them would be audible. The worry was MP3 decoder delay: different decoders can trim the start of an MP3 differently.
+
+Test, 2026-11-29: BS-Roformer vocals / instrumental from UVR (16-bit WAV, converted to FLAC). The MP3 and both stems were decoded with BASS, and the original was compared with vocals + instrumental at offsets of ±5,000 frames, 30 s in and 15 s from the end:
+
+| Track | Stems vs BASS's decode | Original − (vocals + instrumental), aligned |
+|---|---|---|
+| Roslyn Sweat & The Paragons – Blackbird | same length, offset 0 | cancels by 72 dB |
+| The  Dynamics – Whole Lotta Love | **529 frames longer, all of it at the start** (stems 12 ms late), no drift | cancels by 77 dB |
+
+529 samples is the standard MP3 decoder delay. For Whole Lotta Love, BASS trims it and the decoder UVR uses doesn't. For Blackbird both trim it, presumably because of the gapless-playback header in the MP3. Either way the stem audio itself is right. Only its start differs.
+
+**So stems are aligned when they go into the stems library, never at playback.** Importing a stem:
+
+1. decode the original with BASS;
+2. find the offset (cross-correlate original against vocals + instrumental, as in the test);
+3. trim (or pad) the start of each stem by that offset and cut its length to the original's;
+4. write the FLAC.
+
+Playback can then rely on stems being exactly the original's length and in step from sample 0, and the length check rejects anything that wasn't imported this way. Whole Lotta Love's stems were imported with 529 frames trimmed off the start, and after that the offset is 0 at the start and the end.
+
+Generated stems (step 5) are aligned by construction: the worker is given a WAV decoded by BASS.
+
+The test harness was a throwaway: a small x86 exe against the deployed `Halloumi.Shuffler.AudioEngine.dll` plus `bassflac.dll`. The import (step 1) does the same work.
+
+### Stems in the library so far
+
+| Track | Folder (artist as Shuffler has it) |
+|---|---|
+| Roslyn Sweat & The Paragons – Blackbird | `Roslyn Sweat & The Paragons\` |
+| The  Dynamics – Whole Lotta Love | `The  Dynamics\` (two spaces, as in the tags) |
+
+The folder name follows the artist exactly as Shuffler has it, including oddities like the double space.
+
+## Playback (step 2)
+
+### The original stays the master
+
+The original track plays exactly as it does now, with every existing feature: fades, fade loops, the skip section, seeking, automation, tempo, replay gain. The stems are an overlay that follows it.
+
+```
+Original track ── (stem gain) ──────────────────────┐
+Instrumental ──── (stem gain) ──────────────────────┼──► TrackMixer ──► (as now, including the track FX send)
+Vocals ──► splitter ─┬─ dry (always muted, for now) ┘
+                     └─ send ──► VocalSendMixer ──► vocal VST ──► SpeakerOutput
+```
+
+- **Position.** Every position change on a track goes through `AudioStreamHelper.SetPosition(track, …)`: fade-in and fade-out loops, skips, seeks, the raw looper. That's where the stems are moved too, to the same sample position, so they follow without each caller knowing about them. The vocals splitter is reset at the same time, so it doesn't play out buffered audio from before the jump.
+- **Play / pause.** The stems are started, paused and stopped with the original, at the same moment.
+- **Same processing.** The stems get the same tempo and pitch settings as the original (`AudioStreamHelper`'s tempo methods), and its replay gain, so the instrumental comes in at the same speed and level.
+- **Muting doesn't use the track volume.** Fades and manual mixing slide the track's own volume (`BASS_ATTRIB_VOL`). Switching between original and instrumental uses a separate gain on each stream, so it never fights a fade.
+- **On `TrackMixer`.** The stems are mixed in with the tracks, so the existing track FX send and saved track FX triggers carry on working whichever stream is playing.
+
+### Which stream plays
+
+| Mode | Original | Instrumental | Vocals (dry) | Vocals → send |
+|---|---|---|---|---|
+| Full | on | off | off | when Vocal FX is on |
+| Instrumental | off | on | off | when Vocal FX is on |
+
+The vocals stem always plays, silently, so the send can open at any time. The send taps the vocals before their (muted) dry gain. A vocal level or a "vocals + instrumental" mix isn't needed yet. The table grows a row when more stems come.
+
+Original and instrumental are near-identical audio apart from the vocals, so the switch is a linear crossfade (not equal-power).
+
+### Only the current track, never in a fade
+
+- Dub mode only works on the current track, between the end of its fade-in and the start of its fade-out.
+- **When the fade-out starts**, the track ramps back to Full and the vocal send closes (its echoes ring out). Fades always play the original. Stems in transitions are a separate, later piece of work.
+- **The incoming track's stems are opened when it becomes the next track**, so they're ready the moment its fade-in ends. They play silently through the fade-in, already in step.
+- Dub mode also ramps back to Full while anything unusual happens to the track: power down, the raw looper, manual mix mode taking over the fader. (Each of these needs checking when building step 2; falling back to Full is the safe default.)
+- Stems are closed when the track stops being current or next.
+
+### Where the code goes
+
+- **Engine.** A new `StemPlayer` component in `Halloumi.BassEngine/BassPlayer/`, behind `BassPlayer` like the other components (BassPlayer stays a pass-through). The engine `Track` gets an optional stem set: the stem streams, their gains, the vocals splitter. `MixingDesk` builds the `VocalSendMixer` and its plug-in slot.
+- **Threading.** Moving the stems happens wherever the track is moved, which includes BASS sync handlers. That's fine for `BASS_ChannelSetPosition`, but nothing in that path may open files or decode, and the usual rules apply (`Playback.RunSyncHandler`, short `_slotLock` holds). Stem files are opened ahead of time, off the mixer thread.
+- **ShufflerApplication.** Finding a track's stems (stems folder + artist/title), whether the current track has stems and why not, and the dub commands for the UI.
+
+## Vocal send (step 3)
+
+- One send, for the vocals stem, with one VST plug-in slot. It's set up in **Plugin Settings** next to the existing track FX plug-ins, and saved the same way.
+- BPM-synced like the existing track FX send (`SetPluginBpm`), so a delay follows the track's tempo.
+- `VocalSendMixer` has its own level. Its output goes to the speakers, like `TrackSendFxMixer`.
+- Shuffler is x86, so only 32-bit VSTs load.
+- Unlike the track FX send, it **doesn't record triggers** in this version.
+
+## Controls (step 4)
+
+On the **Mixer** view, alongside the track mixer and the sampler (not on the main player). Mouse controls, no keyboard shortcuts:
+
+- **Full / Instrumental** toggle buttons.
+- **Vocal FX** button. Press and hold sends while the button is held. A click toggles it on and off.
+- A status line: *No stems*, *Stems: Vocals, Instrumental*, *Stems unavailable during fades*, or why a stem was rejected (e.g. the length check).
+- Disabled while the current track has no stems or is in a fade.
+
+**Settings.** A new **Stems folder** setting (`StemsFolder`) on the settings screen, next to the Shuffler folder. Default empty, which means no stems.
+
+**Edit Shuffler Details** shows whether the track's stems were found, so you can check a track before playing it.
+
+MIDI control comes later. The panel's controls map onto MIDI buttons when it does.
+
+## Generating stems (step 5, later)
+
+To start with, stems are made outside Shuffler (UVR, saved as WAV) and imported: aligned, converted to FLAC and renamed as above (see [Alignment test](#alignment-test-step-0)). Later, Shuffler starts the separation itself, along the lines of TalentScout (`E:\Github\TalentScout`, see its `docs/stem-separation.md`):
+
+- A long-running Python worker using the `audio-separator` package, with models copied from the UVR install. TalentScout doesn't drive UVR itself; it runs the same models through `audio-separator`. Its install (`%LOCALAPPDATA%\TalentScout\separator\`) could be shared, so the 3 GB of torch and models isn't downloaded twice.
+- The track is decoded by BASS and handed to the worker as a WAV, so the result lines up by construction, the same reasoning as step 0.
+- Started from Edit Shuffler Details for one track, or queued for a few. It takes a minute or two per track, so it runs in the background.
+- Writes FLAC straight into the stems library under the artist/title name.
+
+## Saving switch points (later)
+
+Not in this version. When it comes, it fits the existing automation (`AutomationPlayer`, `TriggerRecorder`, `Halloumi.Shuffler.AutomationAttributes.xml`), which already records track FX sends and sample triggers: stem switches and vocal sends would be two more trigger types. To keep that easy, all dub state (mode, send open, later stem levels) lives in one place in `StemPlayer`, so recording means logging its changes.
+
+## Later stem types
+
+Drums, bass and other would come from Demucs run on the instrumental, so drums + bass + other ≈ instrumental. Then:
+
+- the mode table gets a "separate stems" state (vocals + drums + bass + other) that's used once any of those is touched;
+- each stem gets a gain and a send with one VST, like the vocals.
+
+Nothing in steps 1–4 assumes there are only two stems.
