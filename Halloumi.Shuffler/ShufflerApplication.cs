@@ -829,8 +829,24 @@ namespace Halloumi.Shuffler
         {
             var track = Library.GetTrackByFilename(filename);
             if (track == null) throw new InvalidOperationException("The track isn't in the library.");
-            return Task.Run(() => StemImporter.Import(track.Filename, track.Artist, track.Title, stemFiles, offsetFrames));
+            return Task.Run(() =>
+            {
+                StemImporter.Import(track.Filename, track.Artist, track.Title, stemFiles, offsetFrames);
+                BassPlayer.ReloadStems(track.Filename); // if the track is loaded, it picks the new stems up
+            });
         }
+
+        /// <summary>What the current track's stems are doing, for the Stems panel.</summary>
+        public StemPlaybackState GetStemPlayback() => new StemPlaybackState
+        {
+            HasStems = BassPlayer.CurrentTrackHasStems,
+            CanSwitch = BassPlayer.CanSwitchStems,
+            Mode = BassPlayer.StemMode,
+            Status = BassPlayer.CurrentTrackStemStatus
+        };
+
+        /// <summary>Switches the current track between Full and Instrumental. Returns whether it was set.</summary>
+        public bool SetStemMode(StemMode mode) => BassPlayer.SetStemMode(mode);
 
         public void ImportExternalShufflerTracks(string folder) => Library.ImportExternalShufflerTracks(folder);
 

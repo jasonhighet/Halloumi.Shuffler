@@ -96,6 +96,7 @@ These files legitimately bypass `ShufflerApplication` and should not be "fixed":
 | `AutomationPlayer` | Playing back, saving, clearing and removing track FX and sample triggers |
 | `RawLooper` | Looping a section of a track on its own mixer |
 | `AudioDiagnostics` | Read-only glitch report (output buffer level, BASS CPU, what is playing); Help > Audio Diagnostics, Ctrl+Shift+D |
+| `StemPlayer` | Dub mode: switches the current track between Full and Instrumental. Each track's stems are mixed into its own audio by a `StemSet` DSP (`Halloumi.BassEngine/Stems/`). See docs/stems.md |
 
 Supporting types: `TrackSyncs`/`TrackSyncType` (BASS position callbacks on a track), `SyncDispatcher` (each component registers handlers for its sync types with `syncs.On(...)`), `BackgroundQueue` (ordered worker for what sync handlers hand off), `TriggerRecorder` (automation being recorded), `VstPluginSlot`/`PluginChannel`.
 

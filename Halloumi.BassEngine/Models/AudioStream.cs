@@ -56,6 +56,15 @@ namespace Halloumi.Shuffler.AudioEngine.Models
         }
 
         /// <summary>
+        ///     The decode stream of the file itself, under the reverse and tempo streams (the first channel
+        ///     added), or int.MinValue if the audio isn't loaded.
+        /// </summary>
+        internal int SourceChannelId
+        {
+            get { return ChannelIds.Count == 0 ? int.MinValue : ChannelIds[ChannelIds.Count - 1]; }
+        }
+
+        /// <summary>
         ///     Gets or sets channel of the mixer the track has been added to
         /// </summary>
         public int MixerChannelId { get; set; }

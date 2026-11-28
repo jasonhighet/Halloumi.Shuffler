@@ -61,6 +61,17 @@ namespace Halloumi.Shuffler.AudioEngine.Models
         public string Artist { get; set; }
 
         /// <summary>
+        ///     The track's stems, mixed into its audio, while its audio is loaded and it has usable stems
+        ///     (docs/stems.md). Null otherwise.
+        /// </summary>
+        internal global::Halloumi.Shuffler.AudioEngine.Stems.StemSet Stems { get; set; }
+
+        /// <summary>
+        ///     Why the track has no <see cref="Stems" />, or which stems it has. Set when its audio is loaded.
+        /// </summary>
+        public string StemStatus { get; internal set; } = "";
+
+        /// <summary>
         ///     Gets a description of the track
         /// </summary>
         public override string Description

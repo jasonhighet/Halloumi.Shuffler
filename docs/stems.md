@@ -6,7 +6,7 @@ Remixing the current track live from pre-rendered stems: switch between the full
 |---|---|---|
 | 0 | Alignment test: do stems made in Ultimate Vocal Remover (UVR) line up with what BASS plays? | Done: not always, see below |
 | 1 | Stems folder setting, stem lookup, FLAC plug-in, importing (aligning) UVR stems | Built |
-| 2 | Stem playback on the current track: Full ⇄ Instrumental | Planned |
+| 2 | Stem playback on the current track: Full ⇄ Instrumental | Built |
 | 3 | Vocal send: the vocals through one VST into the speakers | Planned |
 | 4 | Stems panel on the Mixer view | Planned |
 | 5 | Generating stems from Shuffler | Later |
@@ -111,52 +111,71 @@ The test harness was a throwaway: a small x86 exe against the deployed `Halloumi
 
 The folder name follows the artist exactly as Shuffler has it, including oddities like the double space.
 
-## Playback (step 2)
+## Playback (step 2, built)
 
-### The original stays the master
+### The stems are mixed into the track's own audio
 
-The original track plays exactly as it does now, with every existing feature: fades, fade loops, the skip section, seeking, automation, tempo, replay gain. The stems are an overlay that follows it.
+The original track plays exactly as it did before, through every existing feature. Its stems are mixed into its audio near the bottom of its chain of streams, so everything above that applies to the mix as a whole:
 
 ```
-Original track ── (stem gain) ──────────────────────┐
-Instrumental ──── (stem gain) ──────────────────────┼──► TrackMixer ──► (as now, including the track FX send)
-Vocals ──► splitter ─┬─ dry (always muted, for now) ┘
-                     └─ send ──► VocalSendMixer ──► vocal VST ──► SpeakerOutput
+file decode stream ── StemSet DSP ──► reverse stream ──► tempo stream ──► TrackMixer ──► ...
+  (the original)      original × gain                    (replay gain,     (volume: fades, manual
+                      + instrumental × gain               high-pass)        mixing; track FX send)
+                      (+ vocals × gain, 0 for now)
 ```
 
-- **Position.** Every position change on a track goes through `AudioStreamHelper.SetPosition(track, …)`: fade-in and fade-out loops, skips, seeks, the raw looper. That's where the stems are moved too, to the same sample position, so they follow without each caller knowing about them. The vocals splitter is reset at the same time, so it doesn't play out buffered audio from before the jump.
-- **Play / pause.** The stems are started, paused and stopped with the original, at the same moment.
-- **Same processing.** The stems get the same tempo and pitch settings as the original (`AudioStreamHelper`'s tempo methods), and its replay gain, so the instrumental comes in at the same speed and level.
-- **Muting doesn't use the track volume.** Fades and manual mixing slide the track's own volume (`BASS_ATTRIB_VOL`). Switching between original and instrumental uses a separate gain on each stream, so it never fights a fade.
-- **On `TrackMixer`.** The stems are mixed in with the tracks, so the existing track FX send and saved track FX triggers carry on working whichever stream is playing.
+- **One DSP per track, `StemSet`** (`Halloumi.BassEngine/Stems/StemSet.cs`). It's set on the track's file decode stream (`AudioStream.SourceChannelId`) when the track's audio is loaded (`TrackLoader.LoadTrackAudioData`), if its stems are in the library and are exactly its length. It's removed before the audio is freed. A track whose stems are missing or wrong plays as normal, and `Track.StemStatus` says why.
+- **Following the original.** For each block the DSP works out the block's position from the decode stream. If that isn't where the stems left off (a seek, a fade-in or fade-out loop, the skip section, a jump to an odd byte), it seeks the stems there first. No caller of `SetPosition` needs to know about stems, and play, pause and stop need nothing either.
+- **Everything after the DSP applies to the stems too:** tempo (the time-stretch runs on the mix), replay gain, the fade-out high-pass, fades and manual mixing (the track's volume), power down, and the track FX send. So none of those need dub mode to drop back to Full.
+- **Idle in Full.** When the mode is Full and the ramp has finished, the DSP returns straight away and doesn't read the stems. It re-seeks them the next time they're needed.
+- **Ramps.** The mode is one field written by the UI and read by the DSP (no locks on the mixer thread). Gains move linearly over 200 ms of audio, applied per sample. Original and instrumental are near-identical apart from the vocals, so a linear crossfade (not equal-power) keeps the level steady.
+- **Latency.** The decode stream is read in 46 ms blocks, so a switch is heard within about 46 ms plus the output buffer, much like the track FX send.
+
+Why not separate mixer channels, as first planned: two streams started on a mixer by separate calls can land a mixer block apart, and keeping them in step through every seek, loop, pause and tempo change would need code in all of those places. Mixing inside the track's own audio makes all of that automatic.
 
 ### Which stream plays
 
-| Mode | Original | Instrumental | Vocals (dry) | Vocals → send |
-|---|---|---|---|---|
-| Full | on | off | off | when Vocal FX is on |
-| Instrumental | off | on | off | when Vocal FX is on |
+| Mode | Original | Instrumental | Vocals |
+|---|---|---|---|
+| Full | 1 | 0 | 0 |
+| Instrumental | 0 | 1 | 0 |
 
-The vocals stem always plays, silently, so the send can open at any time. The send taps the vocals before their (muted) dry gain. A vocal level or a "vocals + instrumental" mix isn't needed yet. The table grows a row when more stems come.
-
-Original and instrumental are near-identical audio apart from the vocals, so the switch is a linear crossfade (not equal-power).
+The vocals stem isn't read yet. Step 3 feeds it to the vocal send.
 
 ### Only the current track, never in a fade
 
-- Dub mode only works on the current track, between the end of its fade-in and the start of its fade-out.
-- **When the fade-out starts**, the track ramps back to Full and the vocal send closes (its echoes ring out). Fades always play the original. Stems in transitions are a separate, later piece of work.
-- **The incoming track's stems are opened when it becomes the next track**, so they're ready the moment its fade-in ends. They play silently through the fade-in, already in step.
-- Dub mode also ramps back to Full while anything unusual happens to the track: power down, the raw looper, manual mix mode taking over the fader. (Each of these needs checking when building step 2; falling back to Full is the safe default.)
-- Stems are closed when the track stops being current or next.
+`StemPlayer` (`Halloumi.BassEngine/BassPlayer/StemPlayer.cs`, behind `BassPlayer`):
 
-### Where the code goes
+- Instrumental can only be chosen for the current track, between the end of its fade-in and the start of its fade-out (`CanSwitch`). Going back to Full always works.
+- When the current track changes (a transition starts, or a track is queued with nothing playing), every track goes back to Full. The outgoing track is fading out and the incoming one is fading in, and fades play the original. Stems in transitions are a separate, later piece of work.
+- Every loaded track with stems has its `StemSet` (the next track's is ready before its fade-in), but only the current track's is ever switched.
+- `ReloadStems` re-opens a loaded track's stems after an import, so new stems work without reloading the track.
 
-- **Engine.** A new `StemPlayer` component in `Halloumi.BassEngine/BassPlayer/`, behind `BassPlayer` like the other components (BassPlayer stays a pass-through). The engine `Track` gets an optional stem set: the stem streams, their gains, the vocals splitter. `MixingDesk` builds the `VocalSendMixer` and its plug-in slot.
-- **Threading.** Moving the stems happens wherever the track is moved, which includes BASS sync handlers. That's fine for `BASS_ChannelSetPosition`, but nothing in that path may open files or decode, and the usual rules apply (`Playback.RunSyncHandler`, short `_slotLock` holds). Stem files are opened ahead of time, off the mixer thread.
-- **ShufflerApplication.** Finding a track's stems (stems folder + artist/title), whether the current track has stems and why not, and the dub commands for the UI.
+API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStems`, `StemMode`, `SetStemMode`, `ReloadStems`, `OnStemsChanged`. Through `ShufflerApplication`: `GetStemPlayback()` (a `StemPlaybackState`) and `SetStemMode`.
+
+### Tests (2026-11-29)
+
+**Audio level.** Whole Lotta Love was loaded as the engine loads it, with its stems attached, and read through its tempo stream:
+
+| Check | Result |
+|---|---|
+| Full vs the original | bit-identical |
+| Instrumental vs the instrumental stem through its own tempo stream | bit-identical |
+| Instrumental after jumps to 2:30, 0:20 (odd byte), 3:20, 2:30 | bit-identical each time |
+| Back to Full, after the ramp | bit-identical |
+| Largest sample-to-sample step during the switch | 0.139, the same as the original's largest (no click) |
+| Cost of mixing the stems in | 47 ms of decoding per minute of audio |
+
+**Live.** A muted `BassPlayer`, Whole Lotta Love then Blackbird:
+
+- Instrumental is refused during the fade-in and accepted at 2:00.
+- It's still Instrumental 8 beats before the fade-out.
+- When the transition starts, the outgoing track goes back to Full, and the incoming one refuses Instrumental in its fade-in and accepts it at 1:00.
+- Pause and play keep working in Instrumental, and the player stops and disposes cleanly.
 
 ## Vocal send (step 3)
 
+- The `StemSet` DSP hands the vocals (× the send level) to the send, so they stay in step through every jump like the rest. The send is taken before any dry vocal gain, so the vocals can be muted while their echoes play.
 - One send, for the vocals stem, with one VST plug-in slot. It's set up in **Plugin Settings** next to the existing track FX plug-ins, and saved the same way.
 - BPM-synced like the existing track FX send (`SetPluginBpm`), so a delay follows the track's tempo.
 - `VocalSendMixer` has its own level. Its output goes to the speakers, like `TrackSendFxMixer`.

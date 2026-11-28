@@ -6,6 +6,7 @@ using System.Linq;
 using Halloumi.Shuffler.AudioEngine.Helpers;
 using Halloumi.Shuffler.AudioEngine.Mixing;
 using Halloumi.Shuffler.AudioEngine.Models;
+using Halloumi.Shuffler.AudioEngine.Stems;
 
 namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 {
@@ -144,6 +145,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
                 ExtendedAttributesHelper.LoadExtendedAttributes(track);
 
                 FadeDefaults.FillMissingFadePoints(track);
+
+                // the track's stems, if it has any (docs/stems.md); never stops the track loading
+                StemSet.Attach(track);
             }
 
             _cache.MarkRecent(track);
@@ -164,6 +168,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             track.Syncs.Clear();
 
             AudioStreamHelper.RemoveFromMixer(track, _desk.TrackMixer);
+
+            // unhook the stems before the audio they're mixed into is freed
+            StemSet.Detach(track);
 
             AudioStreamHelper.UnloadAudio(track);
             track.SyncProc = null;

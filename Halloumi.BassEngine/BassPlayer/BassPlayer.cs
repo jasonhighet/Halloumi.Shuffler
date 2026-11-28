@@ -19,6 +19,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
     ///         <item><see cref="Sampler" /> - samples</item>
     ///         <item><see cref="AutomationPlayer" /> - playing and editing saved automation</item>
     ///         <item><see cref="RawLooper" /> - looping a section of a track</item>
+    ///         <item><see cref="StemPlayer" /> - dub mode: the current track's stems (docs/stems.md)</item>
     ///     </list>
     ///     BASS syncs reach the components through <see cref="SyncDispatcher" />; each component
     ///     registers the sync types it handles.
@@ -36,6 +37,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         private readonly ManualMixer _manualMixer;
         private readonly BackgroundQueue _background = new BackgroundQueue();
         private readonly Playback _playback;
+        private readonly StemPlayer _stems;
         private readonly AudioDiagnostics _diagnostics;
 
         public BassPlayer()
@@ -61,6 +63,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             _playback = new Playback(_desk, _deck, _loader, syncs, _automation, _sampler, _fxSend, _manualMixer,
                 _background);
             _diagnostics = new AudioDiagnostics(_desk, _deck, _loader, _sampler);
+            _stems = new StemPlayer(_deck, _loader, _playback);
 
             _sampler.SamplesChanged += (sender, e) => OnTrackSamplesChanged?.Invoke(this, e);
 
@@ -152,6 +155,16 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         /// <summary>Raised (on a worker thread) when the loaded samples change. The sender is this player.</summary>
         public event EventHandler OnTrackSamplesChanged;
 
+        /// <summary>
+        ///     Raised when the current track's stem mode changes, or a track change resets it (on a worker thread
+        ///     then). The sender is the current track.
+        /// </summary>
+        public event EventHandler OnStemsChanged
+        {
+            add { _stems.StemsChanged += value; }
+            remove { _stems.StemsChanged -= value; }
+        }
+
         // ---------- tracks ----------
 
         public Track CurrentTrack => _deck.Current;
@@ -179,6 +192,25 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public void PreloadTrack(string filename) => _playback.PreloadTrack(filename);
 
         public void ClearTracks() => _playback.ClearTracks();
+
+        // ---------- stems (dub mode) ----------
+
+        /// <summary>True when the current track has stems that can be played.</summary>
+        public bool CurrentTrackHasStems => _stems.HasStems;
+
+        /// <summary>Which stems the current track has, or why it has none.</summary>
+        public string CurrentTrackStemStatus => _stems.Status;
+
+        /// <summary>True while the current track has stems and is between its fade-in and fade-out.</summary>
+        public bool CanSwitchStems => _stems.CanSwitch;
+
+        public Stems.StemMode StemMode => _stems.Mode;
+
+        /// <summary>Switches the current track between Full and Instrumental. Returns whether it was set.</summary>
+        public bool SetStemMode(Stems.StemMode mode) => _stems.SetMode(mode);
+
+        /// <summary>Opens a track's stems again after they were imported (if its audio is loaded).</summary>
+        public void ReloadStems(string filename) => _stems.Reload(filename);
 
         // ---------- playback ----------
 

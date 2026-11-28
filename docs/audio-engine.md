@@ -229,6 +229,20 @@ Sample sources:
 
 ---
 
+## Stems (dub mode)
+
+A track with stems in the stems library gets a `StemSet` when its audio is loaded: a DSP on the track's file decode stream that mixes the stems into the original, re-seeking them to each block's position, so every seek, loop and skip is followed and everything above it (tempo, fades, power down, the track FX send) applies to the mix. `StemPlayer` switches the current track between Full and Instrumental (200 ms ramp), only between the end of its fade-in and the start of its fade-out, and puts every track back to Full when the current track changes.
+
+| Member | What it does |
+|---|---|
+| `CurrentTrackHasStems` / `CurrentTrackStemStatus` | Whether the current track has usable stems, and which (or why not) |
+| `CanSwitchStems` | The current track is between its fade-in and fade-out |
+| `StemMode` / `SetStemMode(StemMode)` | Full or Instrumental; returns false when refused |
+| `ReloadStems(filename)` | Re-open a loaded track's stems after an import |
+| `OnStemsChanged` | The mode changed, or a track change reset it |
+
+Details, design and test results: [stems.md](stems.md).
+
 ## Audio diagnostics
 
 `AudioDiagnostics.cs`, reached through `BassPlayer.CaptureDiagnostics(ms)` and `ShufflerApplication.CaptureAudioDiagnostics()`. In the app: **Help > Audio Diagnostics** (Ctrl+Shift+D). Press it while a glitch (such as clicking) is happening.
