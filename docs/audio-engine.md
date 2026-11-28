@@ -231,7 +231,7 @@ Sample sources:
 
 ## Stems (dub mode)
 
-A track with stems in the stems library gets a `StemSet` when its audio is loaded: a DSP on the track's file decode stream that mixes the stems into the original, re-seeking them to each block's position, so every seek, loop and skip is followed and everything above it (tempo, fades, power down, the track FX send) applies to the mix. `StemPlayer` switches the current track between Full and Instrumental (200 ms ramp), only between the end of its fade-in and the start of its fade-out, and puts every track back to Full when the current track changes.
+A track with stems in the stems library gets a `StemSet` when its audio is loaded: a DSP on the track's file decode stream that mixes the stems into the original, re-seeking them to each block's position, so every seek, loop and skip is followed and everything above it (tempo, fades, power down, the track FX send) applies to the mix. `StemPlayer` switches the current track between Full and Instrumental (200 ms ramp), from the start of its fade-in until its fade-out starts, and puts every other track back to Full when the current track changes (so the outgoing fade-out plays the original).
 
 | Member | What it does |
 |---|---|

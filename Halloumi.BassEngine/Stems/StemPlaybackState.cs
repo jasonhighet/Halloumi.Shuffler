@@ -6,7 +6,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         /// <summary>The current track has stems that can be played.</summary>
         public bool HasStems { get; set; }
 
-        /// <summary>The mode can be changed now: the current track is between its fade-in and fade-out.</summary>
+        /// <summary>The buttons work now: the current track hasn't reached its fade-out (its fade-in included).</summary>
         public bool CanSwitch { get; set; }
 
         public StemMode Mode { get; set; }

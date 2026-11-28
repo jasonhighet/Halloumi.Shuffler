@@ -76,7 +76,7 @@ namespace Halloumi.Shuffler.Controls
                 else if (state.IsThrowing)
                     status = "Sending the vocals to the vocal effect.";
                 else if (!state.CanSwitch && state.Mode == StemMode.Full)
-                    status = state.Status + " Not during fades.";
+                    status = state.Status + " Not during the fade-out.";
                 else
                     status = state.Status;
 

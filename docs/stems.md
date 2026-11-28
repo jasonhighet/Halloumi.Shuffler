@@ -14,7 +14,7 @@ Remixing the current track live from pre-rendered stems: switch between the full
 
 ## What it does
 
-A track has stems if its stem files are in the stems library (see [Files](#files)). While such a track is the current track, and it isn't in a fade, the Stems panel offers:
+A track has stems if its stem files are in the stems library (see [Files](#files)). While such a track is the current track, from the start of its fade-in until its fade-out starts, the Stems panel offers:
 
 - **Full / Instrumental.** Full plays the original track. Instrumental plays the instrumental stem. Switching is a quick fade (about 200 ms, like pushing a fader up fast), not a hard cut.
 - **Vocal FX**, a vocal throw. While it's held, the track plays Full and its vocals stem goes to the vocal send's effect (one VST, usually a delay). When it's let go, the send closes and the track goes to Instrumental, so the backing carries on with only the echoes of the vocal: the classic dub move. It does the same whichever mode it was pressed in. Both switches take 20 ms, so a throw is tight.
@@ -140,12 +140,12 @@ Why not separate mixer channels, as first planned: two streams started on a mixe
 
 The vocals stem has no dry level. It's only read when it's being sent (step 3).
 
-### Only the current track, never in a fade
+### Only the current track, never in its fade-out
 
 `StemPlayer` (`Halloumi.BassEngine/BassPlayer/StemPlayer.cs`, behind `BassPlayer`):
 
-- Instrumental can only be chosen for the current track, between the end of its fade-in and the start of its fade-out (`CanSwitch`). Going back to Full always works.
-- When the current track changes (a transition starts, or a track is queued with nothing playing), every track goes back to Full. The outgoing track is fading out and the incoming one is fading in, and fades play the original. Stems in transitions are a separate, later piece of work.
+- Instrumental can only be chosen for the current track, from when it becomes current (its pre-fade-in, fade-in and fade-in loops included) until its fade-out starts (`CanSwitch`). Going back to Full always works. The stems are mixed into the track's own audio, so the fade-in's volume, loops and pre-fade-in apply to them.
+- When the current track changes (a transition starts, or a track is queued with nothing playing), every other track goes back to Full and its send closes: the outgoing track's fade-out always plays the original. The new current track keeps its mode, so a button pressed as its fade-in starts isn't undone by the reset, which arrives a moment after the transition starts. Stems in the outgoing track's fade-out are a separate, later piece of work.
 - Every loaded track with stems has its `StemSet` (the next track's is ready before its fade-in), but only the current track's is ever switched.
 - `ReloadStems` re-opens a loaded track's stems after an import, so new stems work without reloading the track.
 
@@ -166,7 +166,7 @@ API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStem
 
 **Live.** A muted `BassPlayer`, Whole Lotta Love then Blackbird:
 
-- Instrumental is refused during the fade-in and accepted at 2:00.
+- Instrumental is refused during the fade-in and accepted at 2:00 (the step 2 rule; stems now work in the fade-in, see Vocal send → Tests).
 - It's still Instrumental 8 beats before the fade-out.
 - When the transition starts, the outgoing track goes back to Full, and the incoming one refuses Instrumental in its fade-in and accepts it at 1:00.
 - Pause and play keep working in Instrumental, and the player stops and disposes cleanly.
@@ -181,7 +181,8 @@ API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStem
 | Pressed in **Instrumental** | switches to **Full** + the vocals into the vocal VST | back to **Instrumental**; the send closes and the echoes ring out |
 
 - The Full / Instrumental switch takes 20 ms during a throw (`StemSet.ThrowRampSeconds`), against 200 ms for the buttons, and the send opens and closes in 15 ms (`SendRampSeconds`). Quick, but no clicks.
-- Only between the end of the current track's fade-in and the start of its fade-out, like Instrumental. If the fade-out starts while Vocal FX is held, the send closes, the track plays Full (fades play the original), and letting go does nothing.
+- Like Instrumental: the current track only, its fade-in included, until its fade-out starts. If the fade-out starts while Vocal FX is held, the send closes, the track plays Full (the fade-out plays the original), and letting go does nothing.
+- The send is taken before the track's volume. During the fade-in the echoes come in at full level while the dry track fades in.
 - Only for tracks at 44.1 kHz, the track mixer's rate (see below). Otherwise the throw is refused.
 - No triggers are recorded.
 
@@ -227,7 +228,12 @@ Muted `BassPlayer`, Whole Lotta Love from 2:30, a throw held with no plug-in on 
 | Jump to 2:50 during the throw | 0 samples after the jump | 40–60 dB |
 | Pause and play during the throw | 0 samples after the resume | 42–65 dB |
 
-Rules, live: a press in the fade-in is refused. A throw from Full and from Instrumental is Full while held and Instrumental after. A throw held into a transition is cancelled, and the incoming track stays Full.
+Rules, live: a throw from Full and from Instrumental is Full while held and Instrumental after. A throw held into a transition is cancelled, and the incoming track stays Full.
+
+**Stems in the fade-in (2026-11-29).** Live, muted `BassPlayer`, Whole Lotta Love then Blackbird:
+
+- In Whole Lotta Love's fade-in (0:00–0:11), Instrumental is accepted, and so is a throw (Full while held, Instrumental after).
+- Whole Lotta Love is left in Instrumental and the transition starts. It goes back to Full for its fade-out. Blackbird, now current and in its fade-in, is put into Instrumental straight away and stays there (not undone by the reset). A throw in its fade-in works too.
 
 (Whole Lotta Love has no vocals from about 1:50 to 2:05: a send test there hears nothing.)
 
@@ -238,9 +244,9 @@ Rules, live: a press in the fade-in is refused. A throw from Full and from Instr
 - **Full** / **Instrumental** toggle buttons.
 - **Vocal FX**: lit while held. Pressed and let go as described above.
 - **Vocal Delay**: 1/2, 1/4, 1/4•, 1/8, 1/8•, 1/16, None.
-- A status line: which stems the track has, *Not during fades.*, *Sending the vocals to the vocal effect.*, or why the track has no stems (e.g. the length check).
+- A status line: which stems the track has, *Not during the fade-out.*, *Sending the vocals to the vocal effect.*, or why the track has no stems (e.g. the length check).
 
-**Instrumental** and **Vocal FX** are greyed out during fades, and everything is greyed out when the current track has no stems. Full and Instrumental are greyed out while Vocal FX is held. The strip polls `ShufflerApplication.GetStemPlayback()` four times a second.
+**Instrumental** and **Vocal FX** work from the start of the current track's fade-in. They're greyed out only if the current track has played past its fade-out start (nothing queued to mix into), and everything is greyed out when the current track has no stems. Full and Instrumental are greyed out while Vocal FX is held. The strip polls `ShufflerApplication.GetStemPlayback()` four times a second.
 
 **Settings.** **Stems Folder** (`StemsFolder`) on the settings screen. Empty means no stems.
 

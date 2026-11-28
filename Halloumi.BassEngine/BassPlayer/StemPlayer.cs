@@ -12,9 +12,12 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
     ///     instrumental stem, and throws its vocals to the vocal send. The stems themselves are mixed into each
     ///     track's audio by its <see cref="StemSet" />.
     ///     <list type="bullet">
-    ///         <item>Only the current track, and only between the end of its fade-in and the start of its fade-out.</item>
-    ///         <item>When the current track changes (a transition starts), every track goes back to Full and the send
-    ///             closes: the outgoing one is fading out and the incoming one is fading in, and fades play the original.</item>
+    ///         <item>Only the current track: from when it becomes current (its fade-in, pre-fade-in and fade-in
+    ///             loops included) until its fade-out starts. The stems are mixed into the track's own audio, so the
+    ///             fade-in's volume and loops apply to them.</item>
+    ///         <item>When the current track changes (a transition starts), every other track goes back to Full and its
+    ///             send closes: the outgoing track's fade-out always plays the original. The new current track is left
+    ///             alone, so a button pressed as its fade-in starts isn't undone.</item>
     ///         <item>A vocal throw: while it's held the track plays Full and its vocals go to the vocal send; when it's
     ///             let go the send closes and the track goes to Instrumental, leaving the echoes. Both switch in 20 ms.</item>
     ///     </list>
@@ -31,7 +34,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             _deck = deck;
             _loader = loader;
             _desk = desk;
-            playback.TrackChanged += (sender, e) => ResetAllTracks();
+            playback.TrackChanged += (sender, e) => ResetOtherTracks();
         }
 
         /// <summary>Raised when the current track's stem mode or throw changes, or a track change resets them.</summary>
@@ -46,15 +49,18 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         public StemMode Mode => CurrentTrack?.Stems?.Mode ?? StemMode.Full;
 
-        /// <summary>True while the current track has stems and is between its fade-in and fade-out.</summary>
+        /// <summary>
+        ///     True while the current track has stems and hasn't reached its fade-out (its fade-in included). Once the
+        ///     fade-out starts it stops being the current track, so this is only false before then if the track plays
+        ///     past its fade-out start with nothing to mix into.
+        /// </summary>
         public bool CanSwitch
         {
             get
             {
                 var track = CurrentTrack;
                 if (track?.Stems == null || !track.IsAudioLoaded()) return false;
-                var position = AudioStreamHelper.GetPosition(track);
-                return position >= track.FadeInEnd && position < track.FadeOutStart;
+                return AudioStreamHelper.GetPosition(track) < track.FadeOutStart;
             }
         }
 
@@ -156,16 +162,24 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
                 StemsChanged?.Invoke(CurrentTrack, EventArgs.Empty);
         }
 
-        private void ResetAllTracks()
+        /// <summary>
+        ///     A transition has started (or a track was queued with nothing playing): every track but the new current
+        ///     one goes back to Full with its send closed. The current track keeps what it has.
+        /// </summary>
+        private void ResetOtherTracks()
         {
-            _throwTrack = null;
-            foreach (var track in _loader.GetLoadedTracks().Where(t => t.Stems != null))
+            var current = CurrentTrack;
+
+            var throwTrack = _throwTrack;
+            if (throwTrack != null && !ReferenceEquals(throwTrack, current)) _throwTrack = null;
+
+            foreach (var track in _loader.GetLoadedTracks().Where(t => t.Stems != null && !ReferenceEquals(t, current)))
             {
                 track.Stems.SendOpen = false;
                 track.Stems.Mode = StemMode.Full;
             }
 
-            StemsChanged?.Invoke(CurrentTrack, EventArgs.Empty);
+            StemsChanged?.Invoke(current, EventArgs.Empty);
         }
     }
 }

@@ -201,7 +201,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         /// <summary>Which stems the current track has, or why it has none.</summary>
         public string CurrentTrackStemStatus => _stems.Status;
 
-        /// <summary>True while the current track has stems and is between its fade-in and fade-out.</summary>
+        /// <summary>True while the current track has stems and hasn't reached its fade-out (its fade-in included).</summary>
         public bool CanSwitchStems => _stems.CanSwitch;
 
         public Stems.StemMode StemMode => _stems.Mode;
