@@ -202,7 +202,8 @@ The track is decoded ahead of what is heard, so the vocals can't go straight fro
 
 So the queue fills when the dry track's output buffer (the splitter) fills, by the same amount, and both are emptied by the speaker output at the same rate. The send lines up with the dry track by construction:
 
-- **Pauses.** When nothing is playing the track mixer makes no blocks, the dry buffer stands still, and so does the queue. The send plays silence without using it up, so the effect's tail rings out.
+- **Pauses.** When nothing is playing the track mixer makes no blocks, the dry buffer stands still, and so does the queue: the send stream stalls, like the dry track. While the track plays, a closed send queues silence, so the effect's tail rings out.
+- **Never busy when idle.** The send stream must stall rather than play silence when the queue is empty. A source that is always busy keeps the speaker output processing with nothing playing, which runs the WinAmp DSP plug-in (e.g. iZotope Ozone) all the time. That plug-in waits on the UI thread, so loading a VST on the speaker output at start-up deadlocked: Shuffler hung on load with the first deploy of step 3.
 - **Jumps** (seeks, fade loops) are followed, because each block's frames come from the track's position.
 - **Sample rate.** A block holds exactly that many track frames only when the track mixer doesn't resample the track, hence 44.1 kHz only.
 

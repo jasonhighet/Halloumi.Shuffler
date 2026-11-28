@@ -22,8 +22,8 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
     ///                 silence.</item>
     ///         </list>
     ///         When the track mixer stops making blocks (paused, nothing playing) the dry track's output buffer stands
-    ///         still, and so does the queue: the send plays silence without using up the queue, and the effect's tail
-    ///         rings out. Frames with no vocals sent read as silence too.
+    ///         still, and so does the queue: the send stream stalls, like the dry track. Frames with no vocals sent
+    ///         (the send closed) are queued as silence, so while the track plays the effect's tail rings out.
     ///     </para>
     ///     <para>
     ///         Only for tracks at the mixer's sample rate (<see cref="SampleRate" />): the track mixer doesn't resample
@@ -146,40 +146,37 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             }
         }
 
-        /// <summary>The send stream: the queued vocals, in step with the dry track's output buffer.</summary>
+        /// <summary>
+        ///     The send stream: the queued vocals, in step with the dry track's output buffer. It only gives what
+        ///     the track mixer has made, so when the track mixer stalls (nothing playing, paused) the send stalls
+        ///     too, like every other mixer source. It must not play silence instead: an always-busy source keeps the
+        ///     speaker output processing with nothing playing, which runs the WinAmp DSP plug-in all the time, and
+        ///     that deadlocks with loading a VST on the speaker output at start-up (the plug-in waits for the UI
+        ///     thread while the UI thread waits for the speaker output).
+        /// </summary>
         private int ReadQueue(int handle, IntPtr buffer, int length, IntPtr user)
         {
             var frames = length / 8;
-            var samples = frames * 2;
-            if (_block.Length < samples) _block = new float[samples];
+            int available;
 
             lock (_lock)
             {
                 if (_queued - _played > CapacityFrames) _played = _queued - CapacityFrames;
 
-                // only frames the track mixer has made are played: when it stops making blocks (nothing playing,
-                // paused), the dry track's output buffer stands still, so the queue does too
-                var available = (int)Math.Min(frames, Math.Max(0, _queued - _played));
-                for (var f = 0; f < frames; f++)
+                available = (int)Math.Min(frames, Math.Max(0, _queued - _played));
+                if (_block.Length < available * 2) _block = new float[available * 2];
+                for (var f = 0; f < available; f++)
                 {
-                    if (f < available)
-                    {
-                        var slot = (int)((_played + f) % CapacityFrames) * 2;
-                        _block[f * 2] = _queue[slot];
-                        _block[f * 2 + 1] = _queue[slot + 1];
-                    }
-                    else
-                    {
-                        _block[f * 2] = 0f;
-                        _block[f * 2 + 1] = 0f;
-                    }
+                    var slot = (int)((_played + f) % CapacityFrames) * 2;
+                    _block[f * 2] = _queue[slot];
+                    _block[f * 2 + 1] = _queue[slot + 1];
                 }
 
                 _played += available;
             }
 
-            Marshal.Copy(_block, 0, buffer, samples);
-            return length;
+            if (available > 0) Marshal.Copy(_block, 0, buffer, available * 2);
+            return available * 8; // 0: nothing made yet, the source stalls
         }
     }
 }
