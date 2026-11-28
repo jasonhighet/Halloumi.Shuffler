@@ -31,6 +31,19 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
         }
 
         /// <summary>
+        ///     How much audio is queued ahead of the speakers, in milliseconds (BASS_CONFIG_BUFFER). Everything - pause,
+        ///     stems, sends, samples, MIDI - is heard this much after it happens; less can crackle on a busy machine.
+        ///     Set before the engine starts (the Output Buffer setting; takes effect on restart). 50 - 1000, default 200.
+        /// </summary>
+        public static int OutputBufferMilliseconds
+        {
+            get { return _outputBufferMilliseconds; }
+            set { _outputBufferMilliseconds = Math.Max(50, Math.Min(1000, value)); }
+        }
+
+        private static int _outputBufferMilliseconds = 200;
+
+        /// <summary>
         ///     Initializes the Bass audio engine.
         /// </summary>
         public static void StartAudioEngine(IntPtr windowHandle)
@@ -105,7 +118,7 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
 
             Bass.BASS_SetDevice(deviceId);
 
-            Bass.BASS_SetConfig(BASSConfig.BASS_CONFIG_BUFFER, 200);
+            Bass.BASS_SetConfig(BASSConfig.BASS_CONFIG_BUFFER, OutputBufferMilliseconds);
             Bass.BASS_SetConfig(BASSConfig.BASS_CONFIG_UPDATEPERIOD, 20);
         }
 

@@ -16,7 +16,7 @@ Remixing the current track live from pre-rendered stems: switch between the full
 
 A track has stems if its stem files are in the stems library (see [Files](#files)). While such a track is the current track, from the start of its fade-in until its fade-out starts, the Stems panel offers:
 
-- **Full / Instrumental.** Full plays the original track. Instrumental plays the instrumental stem. Switching is a quick fade (about 200 ms, like pushing a fader up fast), not a hard cut.
+- **Full / Instrumental.** Full plays the original track. Instrumental plays the instrumental stem. Switching is a quick fade (50 ms; it was 200 ms, which felt slow), not a hard cut.
 - **Vocal FX**, a vocal throw. While it's held, the track plays Full and its vocals stem goes to the vocal send's effect (one VST, usually a delay). When it's let go, the send closes and the track goes to Instrumental, so the backing carries on with only the echoes of the vocal: the classic dub move. It does the same whichever mode it was pressed in. Both switches take 20 ms, so a throw is tight.
 - **Vocal Delay**: the delay length for the vocal send (1/2, 1/4, 1/4•, 1/8, 1/8•, 1/16, None), separate from Track FX's.
 
@@ -126,8 +126,8 @@ file decode stream ── StemSet DSP ──► reverse stream ──► tempo s
 - **Following the original.** For each block the DSP works out the block's position from the decode stream. If that isn't where the stems left off (a seek, a fade-in or fade-out loop, the skip section, a jump to an odd byte), it seeks the stems there first. No caller of `SetPosition` needs to know about stems, and play, pause and stop need nothing either.
 - **Everything after the DSP applies to the stems too:** tempo (the time-stretch runs on the mix), replay gain, the fade-out high-pass, fades and manual mixing (the track's volume), power down, and the track FX send. So none of those need dub mode to drop back to Full.
 - **Idle in Full.** When the mode is Full and the ramp has finished, the DSP returns straight away and doesn't read the stems. It re-seeks them the next time they're needed.
-- **Ramps.** The mode is one field written by the UI and read by the DSP (no locks on the mixer thread). Gains move linearly over 200 ms of audio, applied per sample. Original and instrumental are near-identical apart from the vocals, so a linear crossfade (not equal-power) keeps the level steady.
-- **Latency.** The decode stream is read in 46 ms blocks, so a switch is heard within about 46 ms plus the output buffer, much like the track FX send.
+- **Ramps.** The mode is one field written by the UI and read by the DSP (no locks on the mixer thread). Gains move linearly over 50 ms of audio (`StemSet.RampSeconds`), applied per sample. Original and instrumental are near-identical apart from the vocals, so a linear crossfade (not equal-power) keeps the level steady.
+- **Latency.** The decode stream is read in 46 ms blocks, so a switch is heard within about 46 ms plus the output buffer (200 ms by default; the **Output Buffer** setting), much like the track FX send. With the 200 ms buffer and the old 200 ms fade, the switch felt slow; the fade is now 50 ms, and a smaller buffer cuts the rest (and pause's delay).
 
 Why not separate mixer channels, as first planned: two streams started on a mixer by separate calls can land a mixer block apart, and keeping them in step through every seek, loop, pause and tempo change would need code in all of those places. Mixing inside the track's own audio makes all of that automatic.
 
@@ -180,7 +180,7 @@ API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStem
 | Pressed in **Full** | Full + the vocals into the vocal VST | **Instrumental**; the send closes and the echoes ring out |
 | Pressed in **Instrumental** | switches to **Full** + the vocals into the vocal VST | back to **Instrumental**; the send closes and the echoes ring out |
 
-- The Full / Instrumental switch takes 20 ms during a throw (`StemSet.ThrowRampSeconds`), against 200 ms for the buttons, and the send opens and closes in 15 ms (`SendRampSeconds`). Quick, but no clicks.
+- The Full / Instrumental switch takes 20 ms during a throw (`StemSet.ThrowRampSeconds`), against 50 ms for the buttons, and the send opens and closes in 15 ms (`SendRampSeconds`). Quick, but no clicks.
 - Like Instrumental: the current track only, its fade-in included, until its fade-out starts. If the fade-out starts while Vocal FX is held, the send closes, the track plays Full (the fade-out plays the original), and letting go does nothing.
 - The send is taken before the track's volume. During the fade-in the echoes come in at full level while the dry track fades in.
 - Only for tracks at 44.1 kHz, the track mixer's rate (see below). Otherwise the throw is refused.
@@ -257,7 +257,7 @@ Rules, live: a throw from Full and from Instrumental is Full while held and Inst
 | Command | Press | Release |
 |---|---|---|
 | `VocalThrow` | Vocal FX down: Full + the vocals to the vocal send | Vocal FX up: Instrumental, the echoes ring out |
-| `ToggleInstrumental` | Full ⇄ Instrumental (200 ms) | nothing |
+| `ToggleInstrumental` | Full ⇄ Instrumental (50 ms) | nothing |
 
 `VocalSendVstPlugin` can also be used under `VstCommands`, so knobs drive the vocal delay's parameters. A command whose control isn't in `Controls` is now ignored. Before, it got control id 0 and fired on anything sending 0. Tested by feeding the mapper control messages: both commands behave like the Stems strip buttons. The nanoKONTROL's scene 1 buttons are all in use, so mapping these means choosing controls to give up.
 

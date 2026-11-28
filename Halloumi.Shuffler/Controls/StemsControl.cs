@@ -12,7 +12,7 @@ namespace Halloumi.Shuffler.Controls
     ///     The Stems panel on the Mixer view (docs/stems.md): switches the current track between Full and
     ///     Instrumental, throws its vocals to the vocal send, and sets the vocal delay length. Mouse only.
     ///     <list type="bullet">
-    ///         <item><b>Full / Instrumental</b>: a 200 ms switch.</item>
+    ///         <item><b>Full / Instrumental</b>: a 50 ms switch.</item>
     ///         <item><b>Vocal FX</b>, while held: the track plays Full and its vocals go to the vocal send's effect.
     ///             Let go: the send closes (the echoes ring out) and the track goes to Instrumental.</item>
     ///         <item><b>Vocal Delay</b>: the vocal send delay's length, for the delays Shuffler can sync to the BPM.</item>

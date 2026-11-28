@@ -22,6 +22,9 @@ namespace Halloumi.Shuffler.Forms
             txtKeyFinderFolder.Text = settings.KeyFinderFolder;
             txtLoopFolder.Text = settings.LoopLibraryFolder;
             txtStemsFolder.Text = settings.StemsFolder;
+            var buffer = settings.OutputBufferMilliseconds.ToString();
+            if (!cmbOutputBuffer.Items.Contains(buffer)) cmbOutputBuffer.Items.Add(buffer);
+            cmbOutputBuffer.SelectedItem = buffer;
         }
 
         private void btnOK_Click(object sender, EventArgs e)
@@ -35,6 +38,14 @@ namespace Halloumi.Shuffler.Forms
             settings.KeyFinderFolder = txtKeyFinderFolder.Text;
             settings.LoopLibraryFolder = txtLoopFolder.Text;
             settings.StemsFolder = txtStemsFolder.Text;
+            int buffer;
+            if (int.TryParse(cmbOutputBuffer.SelectedItem as string, out buffer) && buffer != settings.OutputBufferMilliseconds)
+            {
+                settings.OutputBufferMilliseconds = buffer;
+                MessageBox.Show(this, "The output buffer changes when Shuffler restarts. If the audio crackles, use a bigger buffer " +
+                                      "(Help > Audio Diagnostics shows how full it stays).", "Settings",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
 
             settings.Save();
             DialogResult = DialogResult.OK;

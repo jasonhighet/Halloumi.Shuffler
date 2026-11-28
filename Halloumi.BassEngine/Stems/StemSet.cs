@@ -31,8 +31,8 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
     /// </summary>
     internal sealed class StemSet : IDisposable
     {
-        /// <summary>How long switching between Full and Instrumental takes with the buttons: a quick fader move.</summary>
-        public const double RampSeconds = 0.2;
+        /// <summary>How long switching between Full and Instrumental takes with the buttons (or MIDI): quick, but a fade, not a click.</summary>
+        public const double RampSeconds = 0.05;
 
         /// <summary>How long the switch takes during a vocal throw: quick, but not a click.</summary>
         public const double ThrowRampSeconds = 0.02;

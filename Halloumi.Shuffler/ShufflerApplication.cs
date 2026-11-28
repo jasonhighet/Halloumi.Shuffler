@@ -42,6 +42,7 @@ namespace Halloumi.Shuffler
 
         public ShufflerApplication()
         {
+            AudioEngineHelper.OutputBufferMilliseconds = Settings.Default.OutputBufferMilliseconds;
             BassPlayer = new BassPlayer();
             StepTimer.Startup.Mark("audio engine");
             Library = new Library(BassPlayer);

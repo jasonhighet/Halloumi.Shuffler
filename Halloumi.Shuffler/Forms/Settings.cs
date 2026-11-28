@@ -15,6 +15,7 @@ namespace Halloumi.Shuffler.Forms
             LibraryFolder = "";
             LoopLibraryFolder = "";
             StemsFolder = "";
+            OutputBufferMilliseconds = 200;
             ShufflerFolder = "";
             WaPluginsFolder = "";
             VstPluginsFolder = "";
@@ -87,6 +88,12 @@ namespace Halloumi.Shuffler.Forms
         ///     The stems library: &lt;StemsFolder&gt;\&lt;Artist&gt;\&lt;Title&gt; [Vocals].flac. Empty means no stems.
         /// </summary>
         public string StemsFolder { get; set; }
+
+        /// <summary>
+        ///     How much audio is queued ahead of the speakers (ms). Lower: pause, stems and sends respond sooner, but a
+        ///     busy machine can crackle. Takes effect when Shuffler restarts.
+        /// </summary>
+        public int OutputBufferMilliseconds { get; set; }
 
         public string ShufflerFolder { get; set; }
 
