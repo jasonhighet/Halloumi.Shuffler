@@ -55,10 +55,12 @@ namespace Halloumi.Shuffler.Controls
             trackMixerControl.PlaylistControl = PlaylistControl;
 
             mixOverviewControl.Application = Application;
+            stemsControl.Application = Application;
 
             SamplerControl.Initialize();
             trackMixerControl.Initialize();
             mixOverviewControl.Initialize();
+            stemsControl.Initialize();
         }
 
         public void LoadSettings()

@@ -31,6 +31,7 @@
             this.pnlBackground = new Halloumi.Common.Windows.Controls.Panel();
             this.spllLeftRight = new ComponentFactory.Krypton.Toolkit.KryptonSplitContainer();
             this.trackMixerControl = new Halloumi.Shuffler.Controls.TrackMixerControl();
+            this.stemsControl = new Halloumi.Shuffler.Controls.StemsControl();
             this.SamplerControl = new Halloumi.Shuffler.Controls.SamplerControl();
             this.mixOverviewControl = new Halloumi.Shuffler.Controls.MixOverviewControl();
             this.spltTopBottom = new ComponentFactory.Krypton.Toolkit.KryptonSplitContainer();
@@ -102,6 +103,7 @@
             // spllLeftRight.Panel1
             // 
             this.spllLeftRight.Panel1.Controls.Add(this.trackMixerControl);
+            this.spllLeftRight.Panel1.Controls.Add(this.stemsControl);
             // 
             // spllLeftRight.Panel2
             // 
@@ -118,6 +120,15 @@
             this.trackMixerControl.Name = "trackMixerControl";
             this.trackMixerControl.Size = new System.Drawing.Size(622, 664);
             this.trackMixerControl.TabIndex = 0;
+            // 
+            // stemsControl
+            // 
+            this.stemsControl.Dock = System.Windows.Forms.DockStyle.Bottom;
+            this.stemsControl.Location = new System.Drawing.Point(0, 383);
+            this.stemsControl.Margin = new System.Windows.Forms.Padding(4);
+            this.stemsControl.Name = "stemsControl";
+            this.stemsControl.Size = new System.Drawing.Size(622, 96);
+            this.stemsControl.TabIndex = 1;
             // 
             // samplerControl
             // 
@@ -159,6 +170,7 @@
         private ComponentFactory.Krypton.Toolkit.KryptonSplitContainer spllLeftRight;
         private ComponentFactory.Krypton.Toolkit.KryptonSplitContainer spltTopBottom;
         private TrackMixerControl trackMixerControl;
+        private StemsControl stemsControl;
         private MixOverviewControl mixOverviewControl;
     }
 }

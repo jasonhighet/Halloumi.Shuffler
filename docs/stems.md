@@ -8,7 +8,7 @@ Remixing the current track live from pre-rendered stems: switch between the full
 | 1 | Stems folder setting, stem lookup, FLAC plug-in, importing (aligning) UVR stems | Built |
 | 2 | Stem playback on the current track: Full ⇄ Instrumental | Built |
 | 3 | Vocal send: the vocals through one VST into the speakers | Planned |
-| 4 | Stems panel on the Mixer view | Planned |
+| 4 | Stems panel on the Mixer view | Built (Full / Instrumental; Vocal FX comes with step 3) |
 | 5 | Generating stems from Shuffler | Later |
 | — | Saving switch points, MIDI control, more stem types, stems in transitions | Later, separate |
 
@@ -184,7 +184,9 @@ API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStem
 
 ## Controls (step 4)
 
-On the **Mixer** view, alongside the track mixer and the sampler (not on the main player). Mouse controls, no keyboard shortcuts:
+Built: `Controls/StemsControl.cs`, a **Stems** strip along the bottom of the track mixer's side of the **Mixer** view, under the Track Mixer. It has **Full** and **Instrumental** toggle buttons and a status line. It polls `ShufflerApplication.GetStemPlayback()` four times a second, because whether the mode can change depends on where the track is. **Instrumental** is greyed out during fades ("Not during fades."), and both buttons are greyed out when the current track has no stems (the status says why).
+
+The design, with the parts still to come. Mouse controls, no keyboard shortcuts:
 
 - **Full / Instrumental** toggle buttons.
 - **Vocal FX** button. Press and hold sends while the button is held. A click toggles it on and off.
