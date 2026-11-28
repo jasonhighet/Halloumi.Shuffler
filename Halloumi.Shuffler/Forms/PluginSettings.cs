@@ -31,5 +31,9 @@
         public string SamplerVstPlugin2Parameters { get; set; }
 
         public string TrackFxvstPlugin2Parameters { get; set; }
+
+        public string VocalSendVstPlugin { get; set; }
+
+        public string VocalSendVstPluginParameters { get; set; }
     }
 }

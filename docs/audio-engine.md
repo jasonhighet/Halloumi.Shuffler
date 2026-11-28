@@ -240,6 +240,9 @@ A track with stems in the stems library gets a `StemSet` when its audio is loade
 | `StemMode` / `SetStemMode(StemMode)` | Full or Instrumental; returns false when refused |
 | `ReloadStems(filename)` | Re-open a loaded track's stems after an import |
 | `OnStemsChanged` | The mode changed, or a track change reset it |
+| `StartVocalThrow()` / `EndVocalThrow()` / `IsVocalThrowing` | Vocal FX held: Full + the vocals to the vocal send; let go: Instrumental, send closed |
+| `VocalSendDelayNotes` | The vocal send delay's length in notes |
+| `VocalSendVstPlugin`, `LoadVocalSendVstPlugin`, `ClearVocalSendVstPlugin` | The vocal send's plug-in slot (`PluginChannel.VocalSend`) |
 
 Details, design and test results: [stems.md](stems.md).
 

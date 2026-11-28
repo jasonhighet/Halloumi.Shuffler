@@ -17,7 +17,10 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         Tracks,
 
         /// <summary>The track FX send, routed back into the speaker output.</summary>
-        TrackSendFx
+        TrackSendFx,
+
+        /// <summary>The vocal send (the current track's vocals stem), routed into the speaker output.</summary>
+        VocalSend
     }
 
     /// <summary>
@@ -36,8 +39,8 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public int Index { get; }
 
         /// <summary>
-        ///     The seven slots BassPlayer offers: two on the main output, two on the sampler, one on
-        ///     the tracks and two on the track FX send.
+        ///     The eight slots BassPlayer offers: two on the main output, two on the sampler, one on
+        ///     the tracks, two on the track FX send and one on the vocal send.
         /// </summary>
         public static readonly IReadOnlyList<VstPluginSlot> All = new[]
         {
@@ -47,7 +50,8 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             new VstPluginSlot(PluginChannel.Sampler, 1),
             new VstPluginSlot(PluginChannel.Tracks, 0),
             new VstPluginSlot(PluginChannel.TrackSendFx, 0),
-            new VstPluginSlot(PluginChannel.TrackSendFx, 1)
+            new VstPluginSlot(PluginChannel.TrackSendFx, 1),
+            new VstPluginSlot(PluginChannel.VocalSend, 0)
         };
 
         public override string ToString()

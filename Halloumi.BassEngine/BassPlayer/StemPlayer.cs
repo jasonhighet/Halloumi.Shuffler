@@ -3,31 +3,38 @@ using System.Linq;
 using Halloumi.Shuffler.AudioEngine.Helpers;
 using Halloumi.Shuffler.AudioEngine.Models;
 using Halloumi.Shuffler.AudioEngine.Stems;
+using Un4seen.Bass;
 
 namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 {
     /// <summary>
-    ///     Dub mode (docs/stems.md, step 2): switches the current track between its original and its
-    ///     instrumental stem. The stems themselves are mixed into each track's audio by its <see cref="StemSet" />.
+    ///     Dub mode (docs/stems.md, steps 2 and 3): switches the current track between its original and its
+    ///     instrumental stem, and throws its vocals to the vocal send. The stems themselves are mixed into each
+    ///     track's audio by its <see cref="StemSet" />.
     ///     <list type="bullet">
     ///         <item>Only the current track, and only between the end of its fade-in and the start of its fade-out.</item>
-    ///         <item>When a transition starts, every track other than the new current track goes back to Full,
-    ///             so fades always play the original.</item>
+    ///         <item>When the current track changes (a transition starts), every track goes back to Full and the send
+    ///             closes: the outgoing one is fading out and the incoming one is fading in, and fades play the original.</item>
+    ///         <item>A vocal throw: while it's held the track plays Full and its vocals go to the vocal send; when it's
+    ///             let go the send closes and the track goes to Instrumental, leaving the echoes. Both switch in 20 ms.</item>
     ///     </list>
     /// </summary>
     internal class StemPlayer
     {
         private readonly TrackDeck _deck;
         private readonly TrackLoader _loader;
+        private readonly MixingDesk _desk;
+        private volatile Track _throwTrack;
 
-        public StemPlayer(TrackDeck deck, TrackLoader loader, Playback playback)
+        public StemPlayer(TrackDeck deck, TrackLoader loader, MixingDesk desk, Playback playback)
         {
             _deck = deck;
             _loader = loader;
+            _desk = desk;
             playback.TrackChanged += (sender, e) => ResetAllTracks();
         }
 
-        /// <summary>Raised when the current track's stem mode changes, or a track change resets it.</summary>
+        /// <summary>Raised when the current track's stem mode or throw changes, or a track change resets them.</summary>
         public event EventHandler StemsChanged;
 
         private Track CurrentTrack => _deck.Current;
@@ -51,6 +58,23 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             }
         }
 
+        /// <summary>True while a vocal throw is held on the current track.</summary>
+        public bool IsThrowing
+        {
+            get
+            {
+                var track = _throwTrack;
+                return track != null && ReferenceEquals(track, CurrentTrack);
+            }
+        }
+
+        /// <summary>The vocal send's delay length in notes (0.25 = a quarter note; 0 = the delay is bypassed).</summary>
+        public decimal VocalSendDelayNotes
+        {
+            get { return _desk.VocalSendMixer.SyncNotes; }
+            set { _desk.VocalSendMixer.SyncNotes = value; }
+        }
+
         /// <summary>
         ///     Switches the current track's stems. Going back to Full always works; anything else only while
         ///     <see cref="CanSwitch" />. Returns whether the mode was set.
@@ -68,6 +92,58 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         }
 
         /// <summary>
+        ///     Starts a vocal throw (the Vocal FX button is pressed): the current track plays Full and its vocals go to
+        ///     the vocal send. Only while <see cref="CanSwitch" />. Returns whether it started.
+        /// </summary>
+        public bool StartVocalThrow()
+        {
+            var track = CurrentTrack;
+            var stems = track?.Stems;
+            if (stems == null || !CanSwitch) return false;
+
+            // the track mixer doesn't resample a track at its own rate, so its blocks hold exactly that many frames
+            if (stems.SampleRate != VocalSend.SampleRate) return false;
+
+            // the send queues the vocals for the frames the track mixer takes from this track
+            var send = _desk.VocalSend;
+            var channelId = track.ChannelId;
+            var frameBytes = 4L * Math.Max(1, Bass.BASS_ChannelGetInfo(channelId).chans);
+            send.TrackPosition = () =>
+            {
+                var bytes = Bass.BASS_ChannelGetPosition(channelId, BASSMode.BASS_POS_BYTE);
+                return bytes < 0 ? -1 : bytes / frameBytes;
+            };
+
+            _desk.VocalSendMixer.SetPluginBpm();
+
+            stems.VocalSend = send;
+            stems.SetMode(StemMode.Full, StemSet.ThrowRampSeconds);
+            stems.SendOpen = true;
+            _throwTrack = track;
+
+            StemsChanged?.Invoke(track, EventArgs.Empty);
+            return true;
+        }
+
+        /// <summary>
+        ///     Ends a vocal throw (the Vocal FX button is let go): the send closes (its echoes ring out) and the track
+        ///     goes to Instrumental. If the track has started fading out meanwhile, it stays Full.
+        /// </summary>
+        public void EndVocalThrow()
+        {
+            var track = _throwTrack;
+            _throwTrack = null;
+            var stems = track?.Stems;
+            if (stems == null) return;
+
+            stems.SendOpen = false;
+            if (ReferenceEquals(track, CurrentTrack) && CanSwitch)
+                stems.SetMode(StemMode.Instrumental, StemSet.ThrowRampSeconds);
+
+            StemsChanged?.Invoke(CurrentTrack, EventArgs.Empty);
+        }
+
+        /// <summary>
         ///     Opens a track's stems again (after they were imported), if its audio is loaded. It starts in Full.
         /// </summary>
         public void Reload(string filename)
@@ -82,8 +158,12 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         private void ResetAllTracks()
         {
+            _throwTrack = null;
             foreach (var track in _loader.GetLoadedTracks().Where(t => t.Stems != null))
+            {
+                track.Stems.SendOpen = false;
                 track.Stems.Mode = StemMode.Full;
+            }
 
             StemsChanged?.Invoke(CurrentTrack, EventArgs.Empty);
         }

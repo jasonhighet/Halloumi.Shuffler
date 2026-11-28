@@ -7,8 +7,8 @@ Remixing the current track live from pre-rendered stems: switch between the full
 | 0 | Alignment test: do stems made in Ultimate Vocal Remover (UVR) line up with what BASS plays? | Done: not always, see below |
 | 1 | Stems folder setting, stem lookup, FLAC plug-in, importing (aligning) UVR stems | Built |
 | 2 | Stem playback on the current track: Full ⇄ Instrumental | Built |
-| 3 | Vocal send: the vocals through one VST into the speakers | Planned |
-| 4 | Stems panel on the Mixer view | Built (Full / Instrumental; Vocal FX comes with step 3) |
+| 3 | Vocal send: vocal throws through one VST into the speakers | Built |
+| 4 | Stems panel on the Mixer view | Built |
 | 5 | Generating stems from Shuffler | Later |
 | — | Saving switch points, MIDI control, more stem types, stems in transitions | Later, separate |
 
@@ -17,10 +17,8 @@ Remixing the current track live from pre-rendered stems: switch between the full
 A track has stems if its stem files are in the stems library (see [Files](#files)). While such a track is the current track, and it isn't in a fade, the Stems panel offers:
 
 - **Full / Instrumental.** Full plays the original track. Instrumental plays the instrumental stem. Switching is a quick fade (about 200 ms, like pushing a fader up fast), not a hard cut.
-- **Vocal FX.** Sends the vocals stem to the vocal send's effect (one VST, usually a delay). It works in either mode:
-  - Full + Vocal FX: the track as normal, with the vocal delay on top.
-  - Instrumental + Vocal FX: the backing with only the echoes of the vocal, the classic dub move.
-  Closing the send stops feeding the effect. Whatever is already in the delay rings out.
+- **Vocal FX**, a vocal throw. While it's held, the track plays Full and its vocals stem goes to the vocal send's effect (one VST, usually a delay). When it's let go, the send closes and the track goes to Instrumental, so the backing carries on with only the echoes of the vocal: the classic dub move. It does the same whichever mode it was pressed in. Both switches take 20 ms, so a throw is tight.
+- **Vocal Delay**: the delay length for the vocal send (1/2, 1/4, 1/4•, 1/8, 1/8•, 1/16, None), separate from Track FX's.
 
 Nothing is saved. It's a live performance tool for now (see [Saving switch points](#saving-switch-points-later)).
 
@@ -140,7 +138,7 @@ Why not separate mixer channels, as first planned: two streams started on a mixe
 | Full | 1 | 0 | 0 |
 | Instrumental | 0 | 1 | 0 |
 
-The vocals stem isn't read yet. Step 3 feeds it to the vocal send.
+The vocals stem has no dry level. It's only read when it's being sent (step 3).
 
 ### Only the current track, never in a fade
 
@@ -173,27 +171,77 @@ API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStem
 - When the transition starts, the outgoing track goes back to Full, and the incoming one refuses Instrumental in its fade-in and accepts it at 1:00.
 - Pause and play keep working in Instrumental, and the player stops and disposes cleanly.
 
-## Vocal send (step 3)
+## Vocal send (step 3, built)
 
-- The `StemSet` DSP hands the vocals (× the send level) to the send, so they stay in step through every jump like the rest. The send is taken before any dry vocal gain, so the vocals can be muted while their echoes play.
-- One send, for the vocals stem, with one VST plug-in slot. It's set up in **Plugin Settings** next to the existing track FX plug-ins, and saved the same way.
-- BPM-synced like the existing track FX send (`SetPluginBpm`), so a delay follows the track's tempo.
-- `VocalSendMixer` has its own level. Its output goes to the speakers, like `TrackSendFxMixer`.
+### What a throw does
+
+| | While Vocal FX is held | When it's let go |
+|---|---|---|
+| Pressed in **Full** | Full + the vocals into the vocal VST | **Instrumental**; the send closes and the echoes ring out |
+| Pressed in **Instrumental** | switches to **Full** + the vocals into the vocal VST | back to **Instrumental**; the send closes and the echoes ring out |
+
+- The Full / Instrumental switch takes 20 ms during a throw (`StemSet.ThrowRampSeconds`), against 200 ms for the buttons, and the send opens and closes in 15 ms (`SendRampSeconds`). Quick, but no clicks.
+- Only between the end of the current track's fade-in and the start of its fade-out, like Instrumental. If the fade-out starts while Vocal FX is held, the send closes, the track plays Full (fades play the original), and letting go does nothing.
+- Only for tracks at 44.1 kHz, the track mixer's rate (see below). Otherwise the throw is refused.
+- No triggers are recorded.
+
+### How the vocals reach the send
+
+```
+track's file stream ── StemSet DSP ──► (reverse, tempo) ──► TrackMixer ──► splitter ──► speakers   (dry)
+                          │ vocals × send level, by track frame          │ DSP: each block made
+                          ▼                                              ▼
+                       VocalSend: ring by track frame ──────────► queue (in mixer order) ──► send stream
+                                                                                    ──► VocalSendMixer (vocal VST) ──► speakers
+```
+
+The track is decoded ahead of what is heard, so the vocals can't go straight from the `StemSet` DSP to the send: they would arrive early, by a varying amount. `VocalSend` (`Halloumi.BassEngine/Stems/VocalSend.cs`) lines them up in two steps:
+
+1. The `StemSet` DSP writes the vocals (× the send level, ramping) into a ring indexed by track frame.
+2. A DSP on `TrackMixer` runs each time the track mixer makes a block. The track has just been read for that block, so its position says which track frames are in it. The vocals for exactly those frames (or silence) are queued for the send stream.
+
+So the queue fills when the dry track's output buffer (the splitter) fills, by the same amount, and both are emptied by the speaker output at the same rate. The send lines up with the dry track by construction:
+
+- **Pauses.** When nothing is playing the track mixer makes no blocks, the dry buffer stands still, and so does the queue. The send plays silence without using it up, so the effect's tail rings out.
+- **Jumps** (seeks, fade loops) are followed, because each block's frames come from the track's position.
+- **Sample rate.** A block holds exactly that many track frames only when the track mixer doesn't resample the track, hence 44.1 kHz only.
+
+A first version read the ring at "where the dry track is now", worked out from the track's stream position. That landed 23–46 ms early, by a different amount on each throw, because the stream position jumps ahead in chunks as the mixer reads it. The queue replaced it.
+
+### The send itself
+
+- `MixingDesk.VocalSendMixer`: its own mixer at 100%, into the speakers like `TrackSendFxMixer`, with no bass cut.
+- One VST slot (`PluginChannel.VocalSend`), chosen in **Plugin Settings** as **Vocal Send VST Effect** and saved like the others (`VocalSendVstPlugin`, `VocalSendVstPluginParameters`; Export and Import include it).
+- Set the VST to output only the effect (100% wet), or the vocals are doubled while Vocal FX is held.
+- The delay length is synced to the BPM like Track FX's (`SetPluginBpm`, re-synced at each throw), using the vocal send's own length (`VocalSendDelayNotes`, saved). As with Track FX, that only works for the delays Shuffler has presets for (Tape Delay, Classic Delay, Echomania, Outerspace). Other plug-ins keep their own timing. None bypasses the plug-in.
 - Shuffler is x86, so only 32-bit VSTs load.
-- Unlike the track FX send, it **doesn't record triggers** in this version.
 
-## Controls (step 4)
+### Tests (2026-11-29)
 
-Built: `Controls/StemsControl.cs`, a **Stems** strip at the top of the track mixer's side of the **Mixer** view, above Track FX, so Stems, Track FX and manual mixing are close together. It has **Full** and **Instrumental** toggle buttons and a status line. It polls `ShufflerApplication.GetStemPlayback()` four times a second, because whether the mode can change depends on where the track is. **Instrumental** is greyed out during fades ("Not during fades."), and both buttons are greyed out when the current track has no stems (the status says why).
+Muted `BassPlayer`, Whole Lotta Love from 2:30, a throw held with no plug-in on the send, so the speaker output is the dry track plus the sent vocals. The speaker output was recorded with a DSP, and the dry track and then the vocals were lined up against it:
 
-The design, with the parts still to come. Mouse controls, no keyboard shortcuts:
+| Run | Send vs dry | Sent vocals vs the vocals stem |
+|---|---|---|
+| Throw, three times | 0 samples each time, at four places | 41–67 dB (clean, no gaps or repeats) |
+| Jump to 2:50 during the throw | 0 samples after the jump | 40–60 dB |
+| Pause and play during the throw | 0 samples after the resume | 42–65 dB |
 
-- **Full / Instrumental** toggle buttons.
-- **Vocal FX** button. Press and hold sends while the button is held. A click toggles it on and off.
-- A status line: *No stems*, *Stems: Vocals, Instrumental*, *Stems unavailable during fades*, or why a stem was rejected (e.g. the length check).
-- Disabled while the current track has no stems or is in a fade.
+Rules, live: a press in the fade-in is refused. A throw from Full and from Instrumental is Full while held and Instrumental after. A throw held into a transition is cancelled, and the incoming track stays Full.
 
-**Settings.** A new **Stems folder** setting (`StemsFolder`) on the settings screen, next to the Shuffler folder. Default empty, which means no stems.
+(Whole Lotta Love has no vocals from about 1:50 to 2:05: a send test there hears nothing.)
+
+## Controls (step 4, built)
+
+`Controls/StemsControl.cs`: a **Stems** strip at the top of the track mixer's side of the **Mixer** view, above Track FX, so Stems, Track FX and manual mixing are close together. Mouse only, no keyboard shortcuts:
+
+- **Full** / **Instrumental** toggle buttons.
+- **Vocal FX**: lit while held. Pressed and let go as described above.
+- **Vocal Delay**: 1/2, 1/4, 1/4•, 1/8, 1/8•, 1/16, None.
+- A status line: which stems the track has, *Not during fades.*, *Sending the vocals to the vocal effect.*, or why the track has no stems (e.g. the length check).
+
+**Instrumental** and **Vocal FX** are greyed out during fades, and everything is greyed out when the current track has no stems. Full and Instrumental are greyed out while Vocal FX is held. The strip polls `ShufflerApplication.GetStemPlayback()` four times a second.
+
+**Settings.** **Stems Folder** (`StemsFolder`) on the settings screen. Empty means no stems.
 
 **Edit Shuffler Details** shows whether the track's stems were found, and imports them (see [Importing](#importing-step-1-built)).
 

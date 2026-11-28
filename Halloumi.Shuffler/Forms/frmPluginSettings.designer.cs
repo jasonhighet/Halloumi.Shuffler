@@ -42,6 +42,9 @@
             this.label5 = new Halloumi.Common.Windows.Controls.Label();
             this.cmbTrackFXVSTPlugins = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
             this.btnTrackFXVSTPluginConfig = new Halloumi.Common.Windows.Controls.Button();
+            this.lblVocalSend = new Halloumi.Common.Windows.Controls.Label();
+            this.cmbVocalSendVSTPlugins = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
+            this.btnVocalSendVSTPluginConfig = new Halloumi.Common.Windows.Controls.Button();
             this.cmbSamplerVSTPlugins = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
             this.label2 = new Halloumi.Common.Windows.Controls.Label();
             this.label1 = new Halloumi.Common.Windows.Controls.Label();
@@ -65,6 +68,7 @@
             this.tblMain.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.cmbMainMixerPlugins2)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbTrackFXVSTPlugins2)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbVocalSendVSTPlugins)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbTrackFXVSTPlugins)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbSamplerVSTPlugins)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbWAPlugins)).BeginInit();
@@ -105,7 +109,7 @@
             this.pnlButtons.BackColor = System.Drawing.SystemColors.Control;
             this.pnlButtons.Controls.Add(this.flpButtons);
             this.pnlButtons.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.pnlButtons.Location = new System.Drawing.Point(0, 384);
+            this.pnlButtons.Location = new System.Drawing.Point(0, 429);
             this.pnlButtons.Margin = new System.Windows.Forms.Padding(4);
             this.pnlButtons.Name = "pnlButtons";
             this.pnlButtons.Size = new System.Drawing.Size(702, 53);
@@ -115,7 +119,7 @@
             // linLine
             // 
             this.linLine.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.linLine.Location = new System.Drawing.Point(0, 382);
+            this.linLine.Location = new System.Drawing.Point(0, 427);
             this.linLine.Margin = new System.Windows.Forms.Padding(4);
             this.linLine.Name = "linLine";
             this.linLine.Size = new System.Drawing.Size(702, 2);
@@ -151,21 +155,24 @@
             this.tblMain.Controls.Add(this.btnSamplerVSTPlugin2Config, 2, 7);
             this.tblMain.Controls.Add(this.cmbSamplerVSTPlugins2, 1, 7);
             this.tblMain.Controls.Add(this.label4, 0, 7);
+            this.tblMain.Controls.Add(this.lblVocalSend, 0, 8);
+            this.tblMain.Controls.Add(this.cmbVocalSendVSTPlugins, 1, 8);
+            this.tblMain.Controls.Add(this.btnVocalSendVSTPluginConfig, 2, 8);
             this.tblMain.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tblMain.Location = new System.Drawing.Point(13, 12);
             this.tblMain.Margin = new System.Windows.Forms.Padding(4);
             this.tblMain.Name = "tblMain";
-            this.tblMain.RowCount = 8;
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.4999F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.4999F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.50328F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.49865F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.49918F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.50167F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.49824F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12.49918F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20F));
-            this.tblMain.Size = new System.Drawing.Size(676, 360);
+            this.tblMain.RowCount = 9;
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1112F));
+            this.tblMain.Size = new System.Drawing.Size(676, 405);
             this.tblMain.TabIndex = 8;
             // 
             // label7
@@ -473,7 +480,7 @@
             this.pnlMain.Margin = new System.Windows.Forms.Padding(4);
             this.pnlMain.Name = "pnlMain";
             this.pnlMain.Padding = new System.Windows.Forms.Padding(13, 12, 13, 12);
-            this.pnlMain.Size = new System.Drawing.Size(702, 384);
+            this.pnlMain.Size = new System.Drawing.Size(702, 429);
             this.pnlMain.Style = Halloumi.Common.Windows.Controls.PanelStyle.Content;
             this.pnlMain.TabIndex = 30;
             // 
@@ -497,13 +504,50 @@
             this.btnImport.Text = "Import";
             this.btnImport.Click += new System.EventHandler(this.btnImport_Click);
             // 
+            // lblVocalSend
+            //
+            this.lblVocalSend.Dock = System.Windows.Forms.DockStyle.Top;
+            this.lblVocalSend.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblVocalSend.ForeColor = System.Drawing.Color.White;
+            this.lblVocalSend.Location = new System.Drawing.Point(4, 360);
+            this.lblVocalSend.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.lblVocalSend.Name = "lblVocalSend";
+            this.lblVocalSend.Padding = new System.Windows.Forms.Padding(0, 6, 0, 0);
+            this.lblVocalSend.Size = new System.Drawing.Size(197, 33);
+            this.lblVocalSend.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
+            this.lblVocalSend.TabIndex = 40;
+            this.lblVocalSend.Text = "Vocal Send VST Effect:";
+            //
+            // cmbVocalSendVSTPlugins
+            //
+            this.cmbVocalSendVSTPlugins.Dock = System.Windows.Forms.DockStyle.Top;
+            this.cmbVocalSendVSTPlugins.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbVocalSendVSTPlugins.DropDownWidth = 257;
+            this.cmbVocalSendVSTPlugins.Location = new System.Drawing.Point(209, 364);
+            this.cmbVocalSendVSTPlugins.Margin = new System.Windows.Forms.Padding(4);
+            this.cmbVocalSendVSTPlugins.Name = "cmbVocalSendVSTPlugins";
+            this.cmbVocalSendVSTPlugins.Size = new System.Drawing.Size(360, 25);
+            this.cmbVocalSendVSTPlugins.TabIndex = 41;
+            this.cmbVocalSendVSTPlugins.SelectedIndexChanged += new System.EventHandler(this.cmbVocalSendVSTPlugins_SelectedIndexChanged);
+            //
+            // btnVocalSendVSTPluginConfig
+            //
+            this.btnVocalSendVSTPluginConfig.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.btnVocalSendVSTPluginConfig.Location = new System.Drawing.Point(578, 366);
+            this.btnVocalSendVSTPluginConfig.Margin = new System.Windows.Forms.Padding(5, 6, 5, 6);
+            this.btnVocalSendVSTPluginConfig.Name = "btnVocalSendVSTPluginConfig";
+            this.btnVocalSendVSTPluginConfig.Size = new System.Drawing.Size(73, 31);
+            this.btnVocalSendVSTPluginConfig.TabIndex = 42;
+            this.btnVocalSendVSTPluginConfig.Text = "Config";
+            this.btnVocalSendVSTPluginConfig.Click += new System.EventHandler(this.btnVocalSendVSTPluginConfig_Click);
+            //
             // FrmPlugin
             // 
             this.AcceptButton = this.btnOK;
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.CancelButton = this.btnOK;
-            this.ClientSize = new System.Drawing.Size(702, 437);
+            this.ClientSize = new System.Drawing.Size(702, 482);
             this.Controls.Add(this.linLine);
             this.Controls.Add(this.pnlMain);
             this.Controls.Add(this.pnlButtons);
@@ -520,6 +564,7 @@
             this.tblMain.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.cmbMainMixerPlugins2)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbTrackFXVSTPlugins2)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbVocalSendVSTPlugins)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbTrackFXVSTPlugins)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbSamplerVSTPlugins)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbWAPlugins)).EndInit();
@@ -560,6 +605,9 @@
         private Halloumi.Common.Windows.Controls.Label label6;
         private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbTrackFXVSTPlugins2;
         private Halloumi.Common.Windows.Controls.Button btnTrackFXVSTPluginConfig2;
+        private Halloumi.Common.Windows.Controls.Label lblVocalSend;
+        private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbVocalSendVSTPlugins;
+        private Halloumi.Common.Windows.Controls.Button btnVocalSendVSTPluginConfig;
         private Halloumi.Common.Windows.Controls.Label label7;
         private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbMainMixerPlugins2;
         private Halloumi.Common.Windows.Controls.Button btnMainMixerPluginConfig2;

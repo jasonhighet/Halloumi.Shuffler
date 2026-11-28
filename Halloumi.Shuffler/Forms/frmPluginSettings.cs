@@ -96,6 +96,16 @@ namespace Halloumi.Shuffler.Forms
             }
         }
 
+        public string CurrentVocalSendVstPluginLocation
+        {
+            get
+            {
+                return BassPlayer.VocalSendVstPlugin == null
+                    ? ""
+                    : BassPlayer.VocalSendVstPlugin.Location;
+            }
+        }
+
         public string CurrentWaPluginLocation
         {
             get { return BassPlayer.WaPlugin == null ? "" : BassPlayer.WaPlugin.Location; }
@@ -134,6 +144,66 @@ namespace Halloumi.Shuffler.Forms
             if (_binding) return;
             if (cmbSamplerVSTPlugins2.SelectedIndex == -1) return;
             LoadSamplerVstPlugin2(cmbSamplerVSTPlugins2.SelectedValue.ToString());
+        }
+
+        private void cmbVocalSendVSTPlugins_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_binding) return;
+            if (cmbVocalSendVSTPlugins.SelectedIndex == -1) return;
+            LoadVocalSendVstPlugin(cmbVocalSendVSTPlugins.SelectedValue.ToString());
+        }
+
+        private void btnVocalSendVSTPluginConfig_Click(object sender, EventArgs e)
+        {
+            if (BassPlayer.VocalSendVstPlugin == null) return;
+            PluginHelper.ShowVstPluginConfig(BassPlayer.VocalSendVstPlugin);
+        }
+
+        public void LoadVocalSendVstPlugin(string location)
+        {
+            try
+            {
+                if (location == CurrentVocalSendVstPluginLocation) return;
+                BassPlayer.ClearVocalSendVstPlugin();
+                if (location != "") BassPlayer.LoadVocalSendVstPlugin(location);
+            }
+            catch (Exception e)
+            {
+                HandleException(e);
+            }
+        }
+
+        public void BindVocalSendVstPlugins()
+        {
+            var plugins = new List<VstPluginModel>
+            {
+                new VstPluginModel
+                {
+                    Location = "",
+                    Name = "(None)"
+                }
+            };
+            plugins.AddRange(PluginHelper.FindVstPlugins()
+                .Select(plugin => new VstPluginModel
+                {
+                    Location = plugin.Location,
+                    Name = plugin.Name
+                }));
+
+            cmbVocalSendVSTPlugins.DataSource = null;
+            cmbVocalSendVSTPlugins.Items.Clear();
+            cmbVocalSendVSTPlugins.DisplayMember = "Name";
+            cmbVocalSendVSTPlugins.ValueMember = "Location";
+            cmbVocalSendVSTPlugins.DataSource = plugins;
+
+            cmbVocalSendVSTPlugins.SelectedIndex = 0;
+            for (var i = 0; i < cmbVocalSendVSTPlugins.Items.Count; i++)
+            {
+                var plugin = cmbVocalSendVSTPlugins.Items[i] as VstPluginModel;
+                if (plugin != null && plugin.Location != CurrentVocalSendVstPluginLocation) continue;
+                cmbVocalSendVSTPlugins.SelectedIndex = i;
+                break;
+            }
         }
 
         private void cmbTrackFXVSTPlugins_SelectedIndexChanged(object sender, EventArgs e)
@@ -279,6 +349,7 @@ namespace Halloumi.Shuffler.Forms
             BindTrackVstPlugins();
             BindTrackFxvstPlugins();
             BindTrackFxvstPlugins2();
+            BindVocalSendVstPlugins();
 
             _binding = false;
         }
@@ -628,6 +699,11 @@ namespace Halloumi.Shuffler.Forms
                 trackFxVstPluginParameters2 = PluginHelper.GetVstPluginParameters(BassPlayer.TrackSendFxVstPlugin2);
             settings.TrackFxvstPlugin2Parameters = trackFxVstPluginParameters2;
 
+            settings.VocalSendVstPlugin = CurrentVocalSendVstPluginLocation;
+            settings.VocalSendVstPluginParameters = BassPlayer.VocalSendVstPlugin == null
+                ? ""
+                : PluginHelper.GetVstPluginParameters(BassPlayer.VocalSendVstPlugin);
+
             settings.Save();
             Close();
         }
@@ -747,6 +823,11 @@ namespace Halloumi.Shuffler.Forms
                 trackFxVstPluginParameters2 = PluginHelper.GetVstPluginParameters(BassPlayer.TrackSendFxVstPlugin2);
             settings.TrackFxvstPlugin2Parameters = trackFxVstPluginParameters2;
 
+            settings.VocalSendVstPlugin = CurrentVocalSendVstPluginLocation;
+            settings.VocalSendVstPluginParameters = BassPlayer.VocalSendVstPlugin == null
+                ? ""
+                : PluginHelper.GetVstPluginParameters(BassPlayer.VocalSendVstPlugin);
+
             var filename = FileDialogHelper.SaveAs("Plugin Settings (*.PluginSettings.xml)|*.PluginSettings.xml", "");
             if (filename != "")
                 SafeFile.ToXmlFile<PluginSettings>(settings, filename);
@@ -811,6 +892,13 @@ namespace Halloumi.Shuffler.Forms
             {
                 LoadTrackFxVstPlugin2(trackFxVstPlugin2.Location);
                 PluginHelper.SetVstPluginParameters(BassPlayer.TrackSendFxVstPlugin2, settings.TrackFxvstPlugin2Parameters);
+            }
+
+            var vocalSendVstPlugin = PluginHelper.FindVstPluginByLocation(settings.VocalSendVstPlugin);
+            if (vocalSendVstPlugin != null)
+            {
+                LoadVocalSendVstPlugin(vocalSendVstPlugin.Location);
+                PluginHelper.SetVstPluginParameters(BassPlayer.VocalSendVstPlugin, settings.VocalSendVstPluginParameters);
             }
 
             BindData();

@@ -31,22 +31,34 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
     /// </summary>
     internal sealed class StemSet : IDisposable
     {
-        /// <summary>How long switching between Full and Instrumental takes: a quick fader move, not a cut.</summary>
+        /// <summary>How long switching between Full and Instrumental takes with the buttons: a quick fader move.</summary>
         public const double RampSeconds = 0.2;
+
+        /// <summary>How long the switch takes during a vocal throw: quick, but not a click.</summary>
+        public const double ThrowRampSeconds = 0.02;
+
+        /// <summary>How long opening or closing the vocal send takes.</summary>
+        public const double SendRampSeconds = 0.015;
 
         private readonly int _source;
         private readonly int _channels;
         private readonly int _frameBytes;
         private readonly Stem[] _stems;
-        private readonly int _rampFrames;
+        private readonly int _rate;
+        private readonly int _sendRampFrames;
         private readonly DSPPROC _dsp;
         private int _dspHandle;
 
         // DSP-thread state
         private float _originalGain = 1f;
+        private float _sendGain;
         private float[] _block = new float[0];
+        private float[] _send = new float[0];
 
         private volatile int _mode = (int)StemMode.Full;
+        private volatile int _rampFrames;
+        private volatile bool _sendOpen;
+        private volatile VocalSend _vocalSend;
 
         private StemSet(int source, int channels, int rate, Stem[] stems)
         {
@@ -54,17 +66,43 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             _channels = channels;
             _frameBytes = 4 * channels;
             _stems = stems;
+            _rate = rate;
             _rampFrames = Math.Max(1, (int)(RampSeconds * rate));
+            _sendRampFrames = Math.Max(1, (int)(SendRampSeconds * rate));
             _dsp = Process;
         }
 
         public IReadOnlyList<StemType> Types => _stems.Select(x => x.Type).ToList();
 
-        /// <summary>What the track plays. Changing it ramps over <see cref="RampSeconds" />.</summary>
+        /// <summary>What the track plays. Setting it ramps over <see cref="RampSeconds" />.</summary>
         public StemMode Mode
         {
             get { return (StemMode)_mode; }
-            set { _mode = (int)value; }
+            set { SetMode(value, RampSeconds); }
+        }
+
+        /// <summary>The track's sample rate.</summary>
+        public int SampleRate => _rate;
+
+        /// <summary>Switches what the track plays, ramping over <paramref name="rampSeconds" />.</summary>
+        public void SetMode(StemMode mode, double rampSeconds)
+        {
+            _rampFrames = Math.Max(1, (int)(rampSeconds * _rate));
+            _mode = (int)mode;
+        }
+
+        /// <summary>Where the vocals go when the send is open. Null: nowhere.</summary>
+        public VocalSend VocalSend
+        {
+            get { return _vocalSend; }
+            set { _vocalSend = value; }
+        }
+
+        /// <summary>Whether the vocals are being sent (ramps over <see cref="SendRampSeconds" />).</summary>
+        public bool SendOpen
+        {
+            get { return _sendOpen; }
+            set { _sendOpen = value; }
         }
 
         /// <summary>
@@ -176,9 +214,11 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
 
             var mode = (StemMode)_mode;
             var originalTarget = mode == StemMode.Full ? 1f : 0f;
+            var send = _vocalSend;
+            var sendTarget = _sendOpen && send != null ? 1f : 0f;
 
-            // Full and settled: leave the original alone, and don't read the stems
-            var idle = _originalGain == 1f && originalTarget == 1f;
+            // Full, settled and not sending: leave the original alone, and don't read the stems
+            var idle = _originalGain == 1f && originalTarget == 1f && _sendGain == 0f && sendTarget == 0f;
             foreach (var stem in _stems)
                 idle &= stem.Gain == 0f && TargetGain(stem, mode) == 0f;
             if (idle)
@@ -207,31 +247,68 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             }
             _originalGain = gain;
 
-            // each stem that is (or is becoming) audible, read at the same position and added in
+            var sending = _sendGain > 0f || sendTarget > 0f;
+
+            // each stem that is (or is becoming) audible or sent, read once at the same position
             foreach (var stem in _stems)
             {
                 var target = TargetGain(stem, mode);
-                if (stem.Gain == 0f && target == 0f)
+                var toSend = sending && stem.Type == StemType.Vocals;
+                if (stem.Gain == 0f && target == 0f && !toSend)
                 {
                     stem.InStep = false;
                     continue;
                 }
 
                 var data = stem.Read(startFrame, frames);
-                gain = stem.Gain;
-                for (var f = 0; f < frames; f++)
+
+                if (stem.Gain != 0f || target != 0f)
                 {
-                    gain = Approach(gain, target, step);
-                    if (gain == 0f) continue;
-                    var i = f * _channels;
-                    var s = f * stem.Channels;
-                    for (var c = 0; c < _channels; c++)
-                        _block[i + c] += gain * StemSample(data, s, c, stem.Channels);
+                    gain = stem.Gain;
+                    for (var f = 0; f < frames; f++)
+                    {
+                        gain = Approach(gain, target, step);
+                        if (gain == 0f) continue;
+                        var i = f * _channels;
+                        var s = f * stem.Channels;
+                        for (var c = 0; c < _channels; c++)
+                            _block[i + c] += gain * StemSample(data, s, c, stem.Channels);
+                    }
+                    stem.Gain = gain;
                 }
-                stem.Gain = gain;
+
+                if (toSend) Send(send, data, stem.Channels, startFrame, frames, sendTarget);
             }
 
+            if (!sending) _sendGain = 0f;
+
             Marshal.Copy(_block, 0, buffer, samples);
+        }
+
+        /// <summary>The vocals x the send level (ramping), as stereo, to the vocal send.</summary>
+        private void Send(VocalSend send, float[] vocals, int vocalChannels, long startFrame, int frames, float target)
+        {
+            if (send == null)
+            {
+                _sendGain = 0f;
+                return;
+            }
+
+            if (_send.Length < frames * 2) _send = new float[frames * 2];
+            var step = 1f / _sendRampFrames;
+            var gain = _sendGain;
+            for (var f = 0; f < frames; f++)
+            {
+                gain = Approach(gain, target, step);
+                var s = f * vocalChannels;
+                var left = vocals[s];
+                var right = vocalChannels > 1 ? vocals[s + 1] : left;
+                _send[f * 2] = gain * left;
+                _send[f * 2 + 1] = gain * right;
+            }
+            _sendGain = gain;
+
+            send.Write(startFrame, _send, frames);
         }
 
         /// <summary>The stem's sample for one of the track's channels (a mono stem feeds every channel; a stereo

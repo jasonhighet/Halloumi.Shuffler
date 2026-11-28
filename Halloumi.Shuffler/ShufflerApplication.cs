@@ -300,6 +300,8 @@ namespace Halloumi.Shuffler
             TryLoadPluginWithParams(s.TrackVstPlugin,      p => BassPlayer.LoadTracksVstPlugin(p, 0),     s.TrackVstPluginParameters,      () => BassPlayer.TrackVstPlugin);
             TryLoadPluginWithParams(s.TrackFxvstPlugin,    p => BassPlayer.LoadTrackSendFxvstPlugin(p, 0), s.TrackFxvstPluginParameters,   () => BassPlayer.TrackSendFxVstPlugin);
             TryLoadPluginWithParams(s.TrackFxvstPlugin2,   p => BassPlayer.LoadTrackSendFxvstPlugin(p, 1), s.TrackFxvstPlugin2Parameters,  () => BassPlayer.TrackSendFxVstPlugin2);
+            TryLoadPluginWithParams(s.VocalSendVstPlugin,  p => BassPlayer.LoadVocalSendVstPlugin(p),      s.VocalSendVstPluginParameters, () => BassPlayer.VocalSendVstPlugin);
+            BassPlayer.VocalSendDelayNotes = s.VocalSendDelayNotes;
 
             BassPlayer.LimitSongLength = s.LimitSongLength;
             BassPlayer.SetMonitorVolume(s.MonitorVolume);
@@ -346,6 +348,10 @@ namespace Halloumi.Shuffler
             s.TrackFxvstPlugin2           = SavePlugin(BassPlayer.TrackSendFxVstPlugin2);
             s.TrackFxvstPluginParameters  = SavePluginParams(BassPlayer.TrackSendFxVstPlugin);
             s.TrackFxvstPlugin2Parameters = SavePluginParams(BassPlayer.TrackSendFxVstPlugin2);
+
+            s.VocalSendVstPlugin           = SavePlugin(BassPlayer.VocalSendVstPlugin);
+            s.VocalSendVstPluginParameters = SavePluginParams(BassPlayer.VocalSendVstPlugin);
+            s.VocalSendDelayNotes          = BassPlayer.VocalSendDelayNotes;
 
             s.ShuffleAfterShuffling    = ShuffleAfterShuffling;
             s.Mono                     = Mono;
@@ -842,8 +848,28 @@ namespace Halloumi.Shuffler
             HasStems = BassPlayer.CurrentTrackHasStems,
             CanSwitch = BassPlayer.CanSwitchStems,
             Mode = BassPlayer.StemMode,
-            Status = BassPlayer.CurrentTrackStemStatus
+            Status = BassPlayer.CurrentTrackStemStatus,
+            IsThrowing = BassPlayer.IsVocalThrowing
         };
+
+        /// <summary>
+        ///     Vocal FX pressed: the current track plays Full and its vocals go to the vocal send. Returns whether it
+        ///     started (not during fades, or without stems).
+        /// </summary>
+        public bool StartVocalThrow() => BassPlayer.StartVocalThrow();
+
+        /// <summary>Vocal FX let go: the send closes (the echoes ring out) and the track goes to Instrumental.</summary>
+        public void EndVocalThrow() => BassPlayer.EndVocalThrow();
+
+        /// <summary>The vocal send's delay length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
+        public decimal GetVocalSendDelayNotes() => BassPlayer.VocalSendDelayNotes;
+
+        public void SetVocalSendDelayNotes(decimal notes)
+        {
+            BassPlayer.VocalSendDelayNotes = notes;
+            Settings.Default.VocalSendDelayNotes = BassPlayer.VocalSendDelayNotes;
+            Settings.Default.Save();
+        }
 
         /// <summary>Switches the current track between Full and Instrumental. Returns whether it was set.</summary>
         public bool SetStemMode(StemMode mode) => BassPlayer.SetStemMode(mode);

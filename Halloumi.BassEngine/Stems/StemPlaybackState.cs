@@ -13,5 +13,8 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
 
         /// <summary>Which stems the current track has, or why it has none.</summary>
         public string Status { get; set; }
+
+        /// <summary>A vocal throw is held (Vocal FX is down).</summary>
+        public bool IsThrowing { get; set; }
     }
 }

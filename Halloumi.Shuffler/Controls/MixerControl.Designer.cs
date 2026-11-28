@@ -128,7 +128,7 @@
             this.stemsControl.Margin = new System.Windows.Forms.Padding(4);
             this.stemsControl.Name = "stemsControl";
             this.stemsControl.Padding = new System.Windows.Forms.Padding(0, 0, 0, 6);
-            this.stemsControl.Size = new System.Drawing.Size(622, 102);
+            this.stemsControl.Size = new System.Drawing.Size(622, 156);
             this.stemsControl.TabIndex = 1;
             // 
             // samplerControl

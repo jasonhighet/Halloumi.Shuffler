@@ -63,7 +63,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             _playback = new Playback(_desk, _deck, _loader, syncs, _automation, _sampler, _fxSend, _manualMixer,
                 _background);
             _diagnostics = new AudioDiagnostics(_desk, _deck, _loader, _sampler);
-            _stems = new StemPlayer(_deck, _loader, _playback);
+            _stems = new StemPlayer(_deck, _loader, _desk, _playback);
 
             _sampler.SamplesChanged += (sender, e) => OnTrackSamplesChanged?.Invoke(this, e);
 
@@ -211,6 +211,25 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         /// <summary>Opens a track's stems again after they were imported (if its audio is loaded).</summary>
         public void ReloadStems(string filename) => _stems.Reload(filename);
+
+        /// <summary>True while a vocal throw is held on the current track.</summary>
+        public bool IsVocalThrowing => _stems.IsThrowing;
+
+        /// <summary>
+        ///     Vocal FX pressed: the current track plays Full and its vocals go to the vocal send. Returns whether it
+        ///     started (not during fades, or without stems).
+        /// </summary>
+        public bool StartVocalThrow() => _stems.StartVocalThrow();
+
+        /// <summary>Vocal FX let go: the send closes (the echoes ring out) and the track goes to Instrumental.</summary>
+        public void EndVocalThrow() => _stems.EndVocalThrow();
+
+        /// <summary>The vocal send's delay length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
+        public decimal VocalSendDelayNotes
+        {
+            get { return _stems.VocalSendDelayNotes; }
+            set { _stems.VocalSendDelayNotes = value; }
+        }
 
         // ---------- playback ----------
 
@@ -400,16 +419,19 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public VstPlugin TrackVstPlugin => GetVstPlugin(PluginChannel.Tracks, 0);
         public VstPlugin TrackSendFxVstPlugin => GetVstPlugin(PluginChannel.TrackSendFx, 0);
         public VstPlugin TrackSendFxVstPlugin2 => GetVstPlugin(PluginChannel.TrackSendFx, 1);
+        public VstPlugin VocalSendVstPlugin => GetVstPlugin(PluginChannel.VocalSend, 0);
 
         public VstPlugin LoadMainVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Main, location, index);
         public VstPlugin LoadSamplerVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Sampler, location, index);
         public VstPlugin LoadTracksVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Tracks, location, index);
         public VstPlugin LoadTrackSendFxvstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.TrackSendFx, location, index);
+        public VstPlugin LoadVocalSendVstPlugin(string location) => LoadVstPlugin(PluginChannel.VocalSend, location, 0);
 
         public void ClearMainVstPlugin(int index) => ClearVstPlugin(PluginChannel.Main, index);
         public void ClearSamplerVstPlugin(int index) => ClearVstPlugin(PluginChannel.Sampler, index);
         public void ClearTracksVstPlugin(int index) => ClearVstPlugin(PluginChannel.Tracks, index);
         public void ClearTrackSendFxvstPlugin(int index) => ClearVstPlugin(PluginChannel.TrackSendFx, index);
+        public void ClearVocalSendVstPlugin() => ClearVstPlugin(PluginChannel.VocalSend, 0);
 
         public WaPlugin WaPlugin => _desk.WaPlugin;
 

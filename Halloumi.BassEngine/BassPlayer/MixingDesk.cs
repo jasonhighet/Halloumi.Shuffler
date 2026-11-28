@@ -10,6 +10,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
     ///     <code>
     ///     Tracks (current, previous, next) ──► TrackMixer ──► splitter ──► speaker / monitor
     ///                                               └► TrackSendMixer (muted until a send) ──► TrackSendFxMixer ──► speaker
+    ///     Current track's vocals (from its StemSet) ──► VocalSend ──► VocalSendMixer (vocal VST) ──► speaker
     ///     Samples       ──► SamplerMixer ──► splitter ──► speaker / monitor
     ///     Raw loop      ──► RawLoopMixer ──► splitter ──► speaker / monitor
     ///     </code>
@@ -40,6 +41,12 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             TrackSendFxMixer.SetVolume(80);
             SpeakerOutput.AddInputChannel(TrackSendFxMixer);
 
+            // vocal send (docs/stems.md): the current track's vocals, through their own plug-in, into the speakers
+            VocalSendMixer = new MixerChannel(bpmProvider);
+            VocalSendMixer.SetVolume(100);
+            SpeakerOutput.AddInputChannel(VocalSendMixer);
+            VocalSend = new Stems.VocalSend(TrackMixer, VocalSendMixer);
+
             // sampler (the sample player's output is added by Sampler)
             SamplerMixer = new MixerChannel(bpmProvider);
             SamplerMixer.CutBass();
@@ -60,6 +67,12 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public MixerChannel TrackSendMixer { get; }
 
         public MixerChannel TrackSendFxMixer { get; }
+
+        /// <summary>The vocal send: the current track's vocals, through the vocal send plug-in, into the speakers.</summary>
+        public MixerChannel VocalSendMixer { get; }
+
+        /// <summary>Carries the current track's vocals from its StemSet to <see cref="VocalSendMixer" />.</summary>
+        public Stems.VocalSend VocalSend { get; }
 
         public MixerChannel SamplerMixer { get; }
 
@@ -119,6 +132,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         {
             TrackSendFxMixer.SetPluginBpm();
             SamplerMixer.SetPluginBpm();
+            VocalSendMixer.SetPluginBpm();
         }
 
         // ---------- plug-ins ----------
@@ -179,6 +193,8 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
                     return TrackMixer;
                 case PluginChannel.TrackSendFx:
                     return TrackSendFxMixer;
+                case PluginChannel.VocalSend:
+                    return VocalSendMixer;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(channel), channel, null);
             }

@@ -51,6 +51,9 @@ namespace Halloumi.Shuffler.Forms
             BypassTrackFxEffect1 = false;
             BypassTrackFxEffect2 = false;
             TrackFxDelayNotes = 0.25M;
+            VocalSendVstPlugin = "";
+            VocalSendVstPluginParameters = "";
+            VocalSendDelayNotes = 0.25M;
             SamplerOutput = SoundOutput.Speakers;
             TrackOutput = SoundOutput.Speakers;
             MonitorVolume = 5;
@@ -154,6 +157,14 @@ namespace Halloumi.Shuffler.Forms
         public bool BypassTrackFxEffect2 { get; set; }
 
         public decimal TrackFxDelayNotes { get; set; }
+
+        /// <summary>The vocal send's VST plug-in (docs/stems.md).</summary>
+        public string VocalSendVstPlugin { get; set; }
+
+        public string VocalSendVstPluginParameters { get; set; }
+
+        /// <summary>The vocal send's delay length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
+        public decimal VocalSendDelayNotes { get; set; }
 
         public SoundOutput SamplerOutput { get; set; }
 

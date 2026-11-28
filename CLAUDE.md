@@ -107,6 +107,7 @@ Supporting types: `TrackSyncs`/`TrackSyncType` (BASS position callbacks on a tra
 ```
 Tracks (current, previous, next) ──► TrackMixer ──► splitter ──► SpeakerOutput / MonitorOutput
                                          └──► TrackSendMixer (muted until a send) ──► TrackSendFxMixer ──► SpeakerOutput
+Current track's vocals (StemSet DSP) ──► VocalSend queue ──► VocalSendMixer (vocal VST) ──► SpeakerOutput
 Samples  ──► SamplerMixer ──► splitter ──► SpeakerOutput / MonitorOutput
 RawLoop  ──► RawLoopMixer ──► splitter ──► SpeakerOutput / MonitorOutput
 ```
