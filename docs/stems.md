@@ -9,7 +9,7 @@ Remixing the current track live from pre-rendered stems: switch between the full
 | 2 | Stem playback on the current track: Full ⇄ Instrumental | Built |
 | 3 | Vocal send: vocal throws through one VST into the speakers | Built |
 | 4 | Stems panel on the Mixer view | Built |
-| 5 | Generating stems from Shuffler | Later |
+| 5 | Creating stems from Shuffler (Create Stems) | Built |
 | — | Saving switch points, MIDI control, more stem types, stems in transitions | Later, separate |
 
 ## What it does
@@ -82,9 +82,9 @@ Playback can then rely on stems being exactly the original's length and in step 
 
 Generated stems (step 5) are aligned by construction: the worker is given a WAV decoded by BASS.
 
-### Importing (step 1, built)
+### Importing (step 1, built; the Import Stems button was later replaced by Create Stems)
 
-**Edit Shuffler Details** shows the track's stem status in its button strip, next to **Import Stems...**:
+`StemImporter` still writes every stem into the library, and `Analyse` still checks them. Its button is gone: stems are made with **Create Stems** (step 5). How importing UVR stems worked:
 
 1. Choose the stem files (WAV or FLAC), one per stem type, with the type in the file name. UVR's `..._(Vocals).wav` / `..._(Instrumental).wav` match as they are. Stems already in the library can be chosen too, to re-align them.
 2. `StemImporter.Analyse` (in the background, under a second) lines the sum of the stems up against the track at a third and two thirds of the way in. It searches ±5,000 samples (±113 ms) over 2 s windows, and skips silent places.
@@ -250,18 +250,33 @@ Rules, live: a throw from Full and from Instrumental is Full while held and Inst
 
 **Settings.** **Stems Folder** (`StemsFolder`) on the settings screen. Empty means no stems.
 
-**Edit Shuffler Details** shows whether the track's stems were found, and imports them (see [Importing](#importing-step-1-built)).
+**Edit Shuffler Details** shows whether the track's stems were found, and has **Create Stems...** (also on the library's track right-click menu).
 
 MIDI control comes later. The panel's controls map onto MIDI buttons when it does.
 
-## Generating stems (step 5, later)
+## Creating stems (step 5, built)
 
-To start with, stems are made outside Shuffler (UVR, saved as WAV) and imported: aligned, converted to FLAC and renamed as above (see [Alignment test](#alignment-test-step-0)). Later, Shuffler starts the separation itself, along the lines of TalentScout (`E:\Github\TalentScout`, see its `docs/stem-separation.md`):
+**Create Stems...** splits tracks into vocals and instrumental, from:
+- the button on **Edit Shuffler Details** (that track);
+- the library's track right-click menu (all the selected tracks).
 
-- A long-running Python worker using the `audio-separator` package, with models copied from the UVR install. TalentScout doesn't drive UVR itself; it runs the same models through `audio-separator`. Its install (`%LOCALAPPDATA%\TalentScout\separator\`) could be shared, so the 3 GB of torch and models isn't downloaded twice.
-- The track is decoded by BASS and handed to the worker as a WAV, so the result lines up by construction, the same reasoning as step 0.
-- Started from Edit Shuffler Details for one track, or queued for a few. It takes a minute or two per track, so it runs in the background.
-- Writes FLAC straight into the stems library under the artist/title name.
+Both open `Forms/FrmCreateStems.cs`, a modal window showing the track it's on ("Track 2 of 5"), how long it has taken, and **Stop**. It's modal on purpose: separating works the GPU hard, and audio played at the same time glitches. Stems are made at home, not live (the live machine has no GPU; the stems folder is copied over with the library).
+
+- **Already has stems:** for one track, *Replace them?* (OK / Cancel). For several, one question: Yes replaces, No skips those tracks, Cancel does nothing.
+- **Stop** (or closing the window) kills the separator and saves nothing for that track. Tracks already finished keep their stems.
+- **Failures** are listed together at the end, with the separator's log path (`%TEMP%\Halloumi.Shuffler.StemSeparator.log`).
+- Stems are never switched off per track and nothing is stored in the track's details. A machine without the stem files (or with no Stems Folder set) just shows "No stems." on the Stems strip.
+
+How a track is done (`Halloumi.BassEngine/Stems/StemSeparator.cs`, through `ShufflerApplication.CreateStemsAsync`):
+
+1. BASS decodes the track with the playback flags to a 32-bit float WAV in the temp folder, so the stems line up from sample 0.
+2. `Separator/separate_stems.py` (copied next to the exe) runs, at below-normal priority, in **TalentScout's separator environment**: `%LOCALAPPDATA%\TalentScout\separator`, with Python, audio-separator, CUDA torch, the models and ffmpeg, made by TalentScout's `tools\setup-separator.ps1`. There's no Shuffler setting for it. If it's missing, Create Stems says so (`WhyStemsCantBeCreated`).
+   - Model: BS-Roformer (`model_bs_roformer_ep_317_sdr_12.9755.ckpt`), with TalentScout's settings (half precision, overlap 2).
+   - The stems come back at the track's rate and length as float WAVs, scaled so vocals + instrumental match the track's level. audio-separator scales loud tracks down, and its normalisation can't be switched off.
+3. `StemImporter.Analyse` checks they line up: the same offset at both places, offset 0, and at least 20 dB match. BS-Roformer predicts each stem on its own, so vocals + instrumental cancel the track by about 40 dB (UVR's instrumental is the track minus the vocals: 70+ dB). A wrong or broken result is far below 20.
+4. `StemImporter.Import` writes the FLACs (offset 0), and `ReloadStems` hooks them in if the track is loaded.
+
+**Test (2026-11-29, RTX 3070):** Whole Lotta Love (4:24) took 60 s, 46 s of it the separation. Offset 0, match 39.5 dB, level correction ×1.02. Against the UVR-made stems: instrumental 40 dB apart, vocals 29 dB. Stopped after 8 s: cancelled, no files.
 
 ## Saving switch points (later)
 

@@ -59,6 +59,13 @@ namespace Halloumi.Shuffler.Controls
             lstAlbum.SelectedIndexChanged += lstAlbum_SelectedIndexChanged;
             lstAlbum.MouseClick += lstAlbum_MouseClick;
             mnuOpenFileLocation.Click += mnuOpenFileLocation_Click;
+
+            // stems (docs/stems.md): split the selected tracks into vocals and instrumental
+            var mnuCreateStems = new ToolStripMenuItem("Create &Stems...");
+            mnuCreateStems.Click += (s, e) =>
+                FrmCreateStems.CreateStems(FindForm(), ShufflerApplication, GetSelectedTracks().Select(t => t.Filename));
+            mnuTrack.Items.Insert(mnuTrack.Items.IndexOf(mnuRemoveShufflerDetails) + 1, mnuCreateStems);
+
             mnuRenameGenre.Click += mnuRenameGenre_Click;
             mnuUpdateGenre.Click += mnuUpdateGenre_Click;
             mnuRenameAlbum.Click += mnuRenameAlbum_Click;

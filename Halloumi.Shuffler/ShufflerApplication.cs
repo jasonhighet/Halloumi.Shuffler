@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Halloumi.Common.Helpers;
@@ -826,20 +827,26 @@ namespace Halloumi.Shuffler
             return track == null ? null : StemLibrary.GetStemFile(track.Artist, track.Title, type);
         }
 
-        /// <summary>How stems made elsewhere line up with the track. Takes a few seconds.</summary>
-        public Task<StemImportAnalysis> AnalyseStemsAsync(string filename, IDictionary<StemType, string> stemFiles)
-            => Task.Run(() => StemImporter.Analyse(filename, stemFiles));
+        /// <summary>True if the track has any stems in the stems library (usable or not).</summary>
+        public bool HasStems(string filename) => GetStemStatus(filename).Found.Count > 0;
 
-        /// <summary>Lines the stems up by the offset and saves them in the stems library as FLAC.</summary>
-        public Task ImportStemsAsync(string filename, IDictionary<StemType, string> stemFiles, int offsetFrames)
+        /// <summary>Null if stems can be created on this machine, otherwise why not (no separator, no stems folder).</summary>
+        public string WhyStemsCantBeCreated() => StemSeparator.WhyNotAvailable();
+
+        /// <summary>
+        ///     Splits the track into vocals and instrumental (BS-Roformer, through TalentScout's separator) and saves
+        ///     them in the stems library, replacing any it has. A minute or two on the GPU. Cancelling stops it and
+        ///     saves nothing.
+        /// </summary>
+        public Task CreateStemsAsync(string filename, CancellationToken cancel)
         {
             var track = Library.GetTrackByFilename(filename);
             if (track == null) throw new InvalidOperationException("The track isn't in the library.");
             return Task.Run(() =>
             {
-                StemImporter.Import(track.Filename, track.Artist, track.Title, stemFiles, offsetFrames);
+                StemSeparator.CreateStems(track.Filename, track.Artist, track.Title, cancel);
                 BassPlayer.ReloadStems(track.Filename); // if the track is loaded, it picks the new stems up
-            });
+            }, cancel);
         }
 
         /// <summary>What the current track's stems are doing, for the Stems panel.</summary>

@@ -849,142 +849,29 @@ namespace Halloumi.Shuffler.Forms
 
         // ---------- stems (docs/stems.md) ----------
 
-        private static string _stemsImportFolder = "";
-
         /// <summary>Shows whether the track has stems in the stems library.</summary>
         private void BindStems()
         {
             if (Application == null)
             {
-                btnImportStems.Visible = false;
+                btnCreateStems.Visible = false;
                 lblStems.Visible = false;
                 return;
             }
 
             var status = Application.GetStemStatus(Filename);
             lblStems.Text = status.Message;
-            btnImportStems.Enabled = Application.GetStemFile(Filename, StemType.Vocals) != null;
-        }
-
-        private async void btnImportStems_Click(object sender, EventArgs e)
-        {
-            var stemFiles = ChooseStemFiles();
-            if (stemFiles == null) return;
-
-            btnImportStems.Enabled = false;
-            UseWaitCursor = true;
-            try
-            {
-                lblStems.Text = "Lining the stems up with the track...";
-                var analysis = await Application.AnalyseStemsAsync(Filename, stemFiles);
-
-                if (!ConfirmStemImport(analysis)) return;
-
-                lblStems.Text = "Importing the stems...";
-                await Application.ImportStemsAsync(Filename, stemFiles, analysis.OffsetFrames);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, ex.Message, "Import Stems", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            finally
-            {
-                if (!IsDisposed)
-                {
-                    UseWaitCursor = false;
-                    BindStems();
-                }
-            }
         }
 
         /// <summary>
-        ///     Asks for one file per stem type. Each file is matched to its type by name, as UVR names them
-        ///     ("..._(Vocals).wav", "..._(Instrumental).wav"). Null if cancelled or a type is missing.
+        ///     Splits the track into vocals and instrumental and saves them in the stems library (FrmCreateStems:
+        ///     modal, with Stop).
         /// </summary>
-        private Dictionary<StemType, string> ChooseStemFiles()
+        private void btnCreateStems_Click(object sender, EventArgs e)
         {
-            var types = string.Join(" and ", Enum.GetNames(typeof(StemType)).Select(x => x.ToLowerInvariant()));
-            using (var dialog = new OpenFileDialog
-            {
-                Title = "Choose the " + types + " stems for " + Track.Description,
-                Filter = "Stems (*.wav;*.flac)|*.wav;*.flac|All files (*.*)|*.*",
-                Multiselect = true,
-                InitialDirectory = System.IO.Directory.Exists(_stemsImportFolder) ? _stemsImportFolder : ""
-            })
-            {
-                if (dialog.ShowDialog(this) != DialogResult.OK) return null;
-                _stemsImportFolder = System.IO.Path.GetDirectoryName(dialog.FileName);
-
-                var stemFiles = new Dictionary<StemType, string>();
-                foreach (var type in Enum.GetValues(typeof(StemType)).Cast<StemType>())
-                {
-                    var matches = dialog.FileNames
-                        .Where(x => System.IO.Path.GetFileNameWithoutExtension(x)
-                            .IndexOf(type.ToString(), StringComparison.OrdinalIgnoreCase) >= 0)
-                        .ToList();
-                    if (matches.Count == 1) stemFiles[type] = matches[0];
-                }
-
-                if (stemFiles.Count == Enum.GetValues(typeof(StemType)).Length
-                    && stemFiles.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() == stemFiles.Count)
-                    return stemFiles;
-
-                MessageBox.Show(this,
-                    "Choose one file for each stem, with the stem's name in the file name: " + types + ".",
-                    "Import Stems", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return null;
-            }
-        }
-
-        /// <summary>Shows how the stems line up and asks whether to import them.</summary>
-        private bool ConfirmStemImport(StemImportAnalysis analysis)
-        {
-            var offset = analysis.OffsetFrames;
-            var lineUp = offset == 0
-                ? "The stems line up with the track exactly"
-                : string.Format("The stems are {0} samples ({1:0.0} ms) {2} than the track", Math.Abs(offset),
-                    Math.Abs(analysis.OffsetMilliseconds), offset > 0 ? "later" : "earlier");
-
-            var places = string.Join(Environment.NewLine, analysis.Places.Select(x => string.Format(
-                "  at {0}: offset {1} samples, cancels by {2:0} dB", TimeSpan.FromSeconds(x.Seconds).ToString(@"m\:ss"),
-                x.OffsetFrames, x.MatchDb)));
-
-            var targets = string.Join(Environment.NewLine,
-                Enum.GetValues(typeof(StemType)).Cast<StemType>().Select(x => "  " + Application.GetStemFile(Filename, x)));
-
-            string message;
-            MessageBoxIcon icon;
-            if (!analysis.Consistent)
-            {
-                MessageBox.Show(this,
-                    "The stems don't line up with the track by the same amount all the way through, so they can't be " +
-                    "imported. They may be from a different version of the track." + Environment.NewLine +
-                    Environment.NewLine + places, "Import Stems", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-
-            if (analysis.IsGoodMatch)
-            {
-                message = lineUp + (offset == 0 ? "" : ", and will be lined up") + "." + Environment.NewLine +
-                          Environment.NewLine + places + Environment.NewLine + Environment.NewLine +
-                          "Import them as:" + Environment.NewLine + targets;
-                icon = MessageBoxIcon.Question;
-            }
-            else
-            {
-                message = "The stems don't cancel against the track well (" + analysis.MatchDb.ToString("0") +
-                          " dB, a good match is over " + StemImporter.GoodMatchDb + " dB). They may be from a " +
-                          "different version of the track." + Environment.NewLine + Environment.NewLine + places +
-                          Environment.NewLine + Environment.NewLine + "Import them anyway, as:" + Environment.NewLine + targets;
-                icon = MessageBoxIcon.Warning;
-            }
-
-            if (Application.GetStemStatus(Filename).Found.Count > 0)
-                message += Environment.NewLine + Environment.NewLine + "This replaces the track's existing stems.";
-
-            return MessageBox.Show(this, message, "Import Stems", MessageBoxButtons.YesNo, icon,
-                       analysis.IsGoodMatch ? MessageBoxDefaultButton.Button1 : MessageBoxDefaultButton.Button2)
-                   == DialogResult.Yes;
+            if (Application == null) return;
+            FrmCreateStems.CreateStems(this, Application, new[] { Filename });
+            BindStems();
         }
 
         /// <summary>
