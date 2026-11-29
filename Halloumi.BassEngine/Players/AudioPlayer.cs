@@ -42,8 +42,7 @@ namespace Halloumi.Shuffler.AudioEngine.Players
             var tags = TagHelper.LoadTags(filename);
             if (tags != null)
             {
-                if (tags.Gain.HasValue)
-                    audioStream.Gain = tags.Gain.Value;
+                audioStream.Gain = tags.PlaybackGain;
                 if (tags.Bpm.HasValue)
                     audioStream.Bpm = tags.Bpm.Value;
 

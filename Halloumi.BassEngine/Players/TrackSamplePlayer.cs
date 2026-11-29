@@ -68,7 +68,9 @@ namespace Halloumi.Shuffler.AudioEngine.Players
             var sample = (Sample) _audioPlayer.Load(sampleId, filename);
 
             sample.LinkedTrackDescription = track.Description;
+            // Load applied the file's own gain; a track's samples play at the track's
             sample.Gain = trackSample.IsExternalLoop ? 0 : track.Gain;
+            AudioStreamHelper.SetReplayGain(sample);
             sample.SampleKey = trackSample.Key;
             sample.IsLooped = trackSample.IsExternalLoop || trackSample.IsLooped;
             sample.Bpm = trackSample.CalculateBpm(track);

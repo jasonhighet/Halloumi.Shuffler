@@ -215,7 +215,7 @@ namespace Halloumi.Shuffler.AudioLibrary.Samples
                 Start = bassTrack.SamplesToSeconds(bassTrack.FadeInStart),
                 Length = bassTrack.FadeInLengthSeconds,
                 Bpm = BpmHelper.GetBpmFromLoopLength(bassTrack.FadeInLengthSeconds),
-                Gain = bassTrack.Gain
+                Gain = ReplayGain.ToLinear(bassTrack.Gain)
             };
 
             UpdateSampleFromTrack(fadeIn, track);
@@ -228,7 +228,7 @@ namespace Halloumi.Shuffler.AudioLibrary.Samples
                 Start = bassTrack.SamplesToSeconds(bassTrack.FadeOutStart),
                 Length = bassTrack.FadeOutLengthSeconds,
                 Bpm = BpmHelper.GetBpmFromLoopLength(bassTrack.FadeOutLengthSeconds),
-                Gain = bassTrack.Gain
+                Gain = ReplayGain.ToLinear(bassTrack.Gain)
             };
 
             UpdateSampleFromTrack(fadeOut, track);

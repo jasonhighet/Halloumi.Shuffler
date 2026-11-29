@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -861,6 +861,33 @@ namespace Halloumi.Shuffler
                 Settings.Default.StemPreset = value;
                 Settings.Default.Save();
             }
+        }
+
+        /// <summary>
+        ///     Measures the track's ReplayGain 2.0 and writes it to the mp3's tags, unless it already has ReplayGain 2.0
+        ///     tags (done once per track, when Shuffler Details is first opened for it). If the track is loaded it
+        ///     plays with the new gain straight away. A few seconds: it decodes the whole file. docs/replay-gain.md
+        /// </summary>
+        public Task<ReplayGain.Status> MeasureReplayGainAsync(string filename)
+        {
+            return Task.Run(() => BassPlayer.MeasureReplayGain(filename));
+        }
+
+        /// <summary>
+        ///     Measures and tags the replay gain of one track, unless it already has ReplayGain 2.0 tags (Library >
+        ///     Measure Replay Gain). Slow: call it off the UI thread.
+        /// </summary>
+        public ReplayGain.Status MeasureReplayGain(string filename) => BassPlayer.MeasureReplayGain(filename);
+
+        /// <summary>The mp3 files of every shuffler track in the library, by artist and title.</summary>
+        public List<string> GetShufflerTrackFilenames()
+        {
+            return Library.GetTracks(new TrackFilter { ShufflerFilter = Library.ShufflerFilter.ShufflerTracks })
+                .Where(t => string.Equals(Path.GetExtension(t.Filename), ".mp3", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(t => t.Artist).ThenBy(t => t.Title)
+                .Select(t => t.Filename)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         /// <summary>

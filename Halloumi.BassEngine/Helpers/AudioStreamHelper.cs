@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -428,13 +428,13 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
         }
 
         /// <summary>
-        /// Sets the replay gain for a channel.
+        ///     Applies the stream's <see cref="AudioStream.Gain" /> (dB) with a volume FX on its top (tempo) stream,
+        ///     so it comes after the stems are mixed in. Call again after changing the gain. Does nothing if the
+        ///     audio isn't loaded.
         /// </summary>
-        /// <param name="audioStream">The audio stream.</param>
-        private static void SetReplayGain(AudioStream audioStream)
+        public static void SetReplayGain(AudioStream audioStream)
         {
-            if (audioStream == null || !audioStream.IsAudioLoaded())
-                throw new Exception("Audio file null or not audio not loaded");
+            if (audioStream == null || !audioStream.IsAudioLoaded()) return;
 
             if (!audioStream.IsGainChannelInitialized() && audioStream.Gain == 0) return;
 
@@ -442,7 +442,9 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
 
             if (!audioStream.IsGainChannelInitialized())
             {
-                audioStream.GainChannel = Bass.BASS_ChannelSetFX(audioStream.ChannelId, BASSFXType.BASS_FX_BFX_VOLUME, int.MaxValue);
+                var fx = Bass.BASS_ChannelSetFX(audioStream.ChannelId, BASSFXType.BASS_FX_BFX_VOLUME, int.MaxValue);
+                if (fx == 0) return;
+                audioStream.GainChannel = fx;
             }
 
             var volumeParameters = new BASS_BFX_VOLUME(volume, BASSFXChan.BASS_BFX_CHANALL);
@@ -565,6 +567,7 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
 
             // freeing the stream freed its FX
             audioStream.HighPassChannel = int.MinValue;
+            audioStream.GainChannel = int.MinValue;
 
             AudioDataHelper.UnloadAudioData(audioStream);
         }

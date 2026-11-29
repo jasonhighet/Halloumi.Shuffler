@@ -842,9 +842,54 @@ namespace Halloumi.Shuffler.Forms
         {
             Initialise();
             BindStems();
+            MeasureReplayGain();
 
             // start with the focus on the waveform, so that its keyboard shortcuts work straight away
             ActiveControl = trackWave;
+        }
+
+        // ---------- replay gain (docs/replay-gain.md) ----------
+
+        private Label _lblReplayGain;
+
+        /// <summary>
+        ///     Measures the track's replay gain in the background the first time its details are opened (once it has
+        ///     ReplayGain 2.0 tags it isn't measured again), and shows it.
+        /// </summary>
+        private async void MeasureReplayGain()
+        {
+            if (Application == null) return;
+
+            _lblReplayGain = new Label
+            {
+                AutoSize = true,
+                Margin = new Padding(7, 18, 7, 8),
+                Text = @"Replay gain: measuring..."
+            };
+            flowLayoutPanel1.Controls.Add(_lblReplayGain);
+
+            string text;
+            try
+            {
+                var status = await Application.MeasureReplayGainAsync(Filename);
+                text = DescribeReplayGain(status);
+            }
+            catch (Exception ex)
+            {
+                text = @"Replay gain: couldn't be measured (" + ex.Message + @")";
+            }
+
+            if (!IsDisposed) _lblReplayGain.Text = text;
+        }
+
+        private static string DescribeReplayGain(ReplayGain.Status status)
+        {
+            if (status.Problem != null) return @"Replay gain: none. " + status.Problem;
+            if (!status.GainDb.HasValue) return @"Replay gain: none";
+
+            return @"Replay gain: " + status.GainDb.Value.ToString("+0.00;-0.00") + @" dB, plays at " +
+                   status.PlaybackGainDb.ToString("+0.00;-0.00;0.00") + @" dB" +
+                   (status.JustMeasured ? @" (measured now)" : "");
         }
 
         // ---------- stems (docs/stems.md) ----------

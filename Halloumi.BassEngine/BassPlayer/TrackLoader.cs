@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -108,8 +108,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
                 if (track.Title == "" || track.Artist == "")
                     GuessArtistAndTitleFromFilename(track);
 
-                if (tags.Gain.HasValue)
-                    track.Gain = tags.Gain.Value;
+                track.Gain = tags.PlaybackGain;
 
                 if (!string.IsNullOrEmpty(tags.Key))
                     track.Key = tags.Key;
@@ -122,6 +121,54 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
                 track.TagDataLoaded = true;
             }
+        }
+
+        /// <summary>
+        ///     Measures an mp3's ReplayGain 2.0 and writes it to its tags, unless it already has ReplayGain 2.0 tags.
+        ///     A loaded copy of the track plays with the new gain straight away. Slow (decodes the whole file):
+        ///     call it off the UI thread. Returns the track's replay gain afterwards. docs/replay-gain.md
+        /// </summary>
+        public ReplayGain.Status MeasureReplayGain(string filename)
+        {
+            if ((Path.GetExtension(filename) + "").ToLower() != ".mp3")
+                return new ReplayGain.Status { Problem = "Only mp3s are levelled." };
+            if (!File.Exists(filename))
+                return new ReplayGain.Status { Problem = "The file wasn't found." };
+
+            if (ReplayGain.IsMeasured(filename))
+                return GetReplayGainStatus(filename, false);
+
+            var measurement = ReplayGain.Measure(filename);
+            if (measurement == null)
+                return new ReplayGain.Status { Problem = "It couldn't be measured (silent, or it can't be decoded)." };
+
+            ReplayGain.WriteTags(filename, measurement);
+            TagHelper.ClearCache(filename);
+
+            var track = _cache.Find(filename);
+            if (track != null)
+            {
+                lock (track)
+                {
+                    track.Gain = ReplayGain.PlaybackGain(measurement.GainDb, measurement.Peak);
+                    AudioStreamHelper.SetReplayGain(track);
+                    if (track.Stems != null) track.Stems.SendScale = ReplayGain.ToLinear(track.Gain);
+                }
+            }
+
+            return GetReplayGainStatus(filename, true);
+        }
+
+        private static ReplayGain.Status GetReplayGainStatus(string filename, bool justMeasured)
+        {
+            var tags = TagHelper.LoadTags(filename);
+            return new ReplayGain.Status
+            {
+                GainDb = tags?.Gain,
+                PlaybackGainDb = tags?.PlaybackGain ?? 0f,
+                IsReplayGain2 = true,
+                JustMeasured = justMeasured
+            };
         }
 
         /// <summary>

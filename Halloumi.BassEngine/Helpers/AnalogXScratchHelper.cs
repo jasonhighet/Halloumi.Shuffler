@@ -72,11 +72,12 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
         /// </summary>
         /// <param name="filename">The filename.</param>
         /// <param name="length">The length.</param>
-        /// <returns>The gain factor</returns>
+        /// <returns>The gain in dB</returns>
         private static float GetGain(string filename, double length = -1)
         {
             var  peak = 0F;
-            return Utils.GetNormalizationGain(filename, 1, -1, length, ref peak);
+            // a multiplier; SaveAsMonoWave takes dB
+            return ReplayGain.ToDecibels(Utils.GetNormalizationGain(filename, 1, -1, length, ref peak));
         }
     }
 }

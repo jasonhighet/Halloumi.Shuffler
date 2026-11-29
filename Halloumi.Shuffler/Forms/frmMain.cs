@@ -52,6 +52,11 @@ namespace Halloumi.Shuffler.Forms
             _application.BaseForm = this;
 
             mnuPlugins.Click += mnuPlugins_Click;
+
+            // Library > Measure Replay Gain, after Export Shuffler Tracks (docs/replay-gain.md)
+            var mnuMeasureReplayGain = new ToolStripMenuItem("Measure &Replay Gain (Shuffler Tracks)...");
+            mnuMeasureReplayGain.Click += (s, e) => FrmMeasureReplayGain.Open(this, _application);
+            mnuLibrary.DropDownItems.Insert(mnuLibrary.DropDownItems.IndexOf(mnuExportShufflerTracks) + 1, mnuMeasureReplayGain);
             mnuAbout.Click += mnuAbout_Click;
             mnuSettings.Click += mnuSettings_Click;
             mnuExit.Click += mnuExit_Click;

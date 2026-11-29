@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Halloumi.Shuffler.AudioEngine.Channels;
 using Halloumi.Shuffler.AudioEngine.Helpers;
@@ -178,6 +178,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public Track LoadTrackAndAudio(string filename) => _loader.LoadTrackAndAudio(filename);
 
         public bool IsTrackLoaded(string filename) => _loader.IsTrackLoaded(filename);
+
+        /// <summary>Measures an mp3's ReplayGain 2.0 and tags it, unless it already has it (slow: off the UI thread).</summary>
+        public ReplayGain.Status MeasureReplayGain(string filename) => _loader.MeasureReplayGain(filename);
 
         public Track LoadTrackAudioData(Track track) => _loader.LoadTrackAudioData(track);
 

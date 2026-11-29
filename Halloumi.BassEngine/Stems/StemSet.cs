@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -59,6 +59,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         private volatile int _rampFrames;
         private volatile bool _sendOpen;
         private volatile VocalSend _vocalSend;
+        private volatile float _sendScale = 1f;
 
         private StemSet(int source, int channels, int rate, Stem[] stems)
         {
@@ -98,6 +99,16 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             set { _vocalSend = value; }
         }
 
+        /// <summary>
+        ///     What the sent vocals are multiplied by: the track's replay gain. The rest of the track gets it from the
+        ///     volume FX on its tempo stream, after this DSP, but the send taps the vocals before that.
+        /// </summary>
+        public float SendScale
+        {
+            get { return _sendScale; }
+            set { _sendScale = value; }
+        }
+
         /// <summary>Whether the vocals are being sent (ramps over <see cref="SendRampSeconds" />).</summary>
         public bool SendOpen
         {
@@ -118,6 +129,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
                 string reason;
                 track.Stems = Open(track, out reason);
                 track.StemStatus = reason;
+                if (track.Stems != null) track.Stems.SendScale = ReplayGain.ToLinear(track.Gain);
             }
             catch (Exception ex)
             {
@@ -297,14 +309,15 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             if (_send.Length < frames * 2) _send = new float[frames * 2];
             var step = 1f / _sendRampFrames;
             var gain = _sendGain;
+            var scale = _sendScale;
             for (var f = 0; f < frames; f++)
             {
                 gain = Approach(gain, target, step);
                 var s = f * vocalChannels;
                 var left = vocals[s];
                 var right = vocalChannels > 1 ? vocals[s + 1] : left;
-                _send[f * 2] = gain * left;
-                _send[f * 2 + 1] = gain * right;
+                _send[f * 2] = gain * scale * left;
+                _send[f * 2 + 1] = gain * scale * right;
             }
             _sendGain = gain;
 

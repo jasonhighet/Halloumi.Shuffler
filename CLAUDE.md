@@ -167,4 +167,5 @@ Detailed docs are in `docs/`:
 - [docs/settings.md](docs/settings.md) — settings reference
 - [docs/mixer-waveform.md](docs/mixer-waveform.md) — the Mixer view's waveform strip: moving the coming mix's fades in whole sections (manual mix mode), kept as part of the extended mix
 - [docs/stems.md](docs/stems.md) — dub mode: pre-rendered vocal/instrumental stems for the current track (Full ⇄ Instrumental, vocal FX send); design and build steps
+- [docs/replay-gain.md](docs/replay-gain.md) — ReplayGain 2.0: measured and tagged when Shuffler Details first opens a track; played at tag + 6 dB preamp
 - [docs/fade-suggestions.md](docs/fade-suggestions.md) — how fade positions are suggested, and the harness (`tools/fade-eval/`) that scores them against hand-set fades

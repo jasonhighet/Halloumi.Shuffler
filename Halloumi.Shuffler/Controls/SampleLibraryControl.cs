@@ -608,8 +608,11 @@ namespace Halloumi.Shuffler.Controls
                 if (File.Exists(outPath))
                     File.Delete(outPath);
 
+                // normalised from the audio, not the saved gain: many fade samples saved a track's peak tag
+                // there (an old bug), and some -1 (no tag). docs/replay-gain.md
+                var gain = AudioExportHelper.GetNormalizationGainDb(track.Filename, sample.Start, sample.Length);
                 AudioExportHelper.SavePartialAsWave(track.Filename, outPath, sample.Start, sample.Length, sample.Offset,
-                    sample.Gain);
+                    gain);
             });
 
             Cursor = Cursors.Default;

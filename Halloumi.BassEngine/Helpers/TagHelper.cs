@@ -49,7 +49,9 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
                 Album = tags.album,
                 AlbumArtist = tags.albumartist,
                 Genre = tags.genre,
-                Gain = tags.replaygain_track_peak
+                // Bass.Net gives -100 when there is no gain tag, and 0 or less when there is no peak
+                Gain = tags.replaygain_track_gain > -100f ? tags.replaygain_track_gain : (float?)null,
+                Peak = tags.replaygain_track_peak > 0f ? tags.replaygain_track_peak : (float?)null
             };
 
             var key = tags.NativeTag("InitialKey");
@@ -99,7 +101,14 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
             public string Key { get; set; }
             public decimal? Bpm { get; set; }
             public decimal? Length { get; set; }
+            /// <summary>The ReplayGain track gain in dB, or null if the file isn't tagged.</summary>
             public float? Gain { get; set; }
+
+            /// <summary>The ReplayGain track peak (1 = full scale), or null.</summary>
+            public float? Peak { get; set; }
+
+            /// <summary>The gain the track plays with (see <see cref="ReplayGain.PlaybackGain" />).</summary>
+            public float PlaybackGain => ReplayGain.PlaybackGain(Gain, Peak);
             public int? TrackNumber { get; set; }
         }
     }

@@ -14,6 +14,17 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
     public static class AudioExportHelper
     {
         /// <summary>
+        ///     The gain (dB) that brings a section of a file's peak to full scale, measured from the audio. 0 if it
+        ///     can't be measured.
+        /// </summary>
+        public static float GetNormalizationGainDb(string filename, double start, double length)
+        {
+            var peak = 0f;
+            var gain = Utils.GetNormalizationGain(filename, 1f, start, start + length, ref peak);
+            return ReplayGain.ToDecibels(gain);
+        }
+
+        /// <summary>
         ///     Saves the partial as wave.
         /// </summary>
         /// <param name="inFilename">The in filename.</param>

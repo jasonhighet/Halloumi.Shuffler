@@ -44,7 +44,12 @@ namespace Halloumi.Shuffler.AudioLibrary.Samples
 
         public List<string> Tags { get; set; }
 
+        /// <summary>
+        ///     A volume multiplier (peak normalisation). Not used for exporting any more: Export Samples measures it
+        ///     from the audio, since saved values are unreliable (docs/replay-gain.md).
+        /// </summary>
         public float Gain { get; set; }
+
         public string Filename { get; set; }
 
         public Sample Clone()

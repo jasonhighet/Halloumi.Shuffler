@@ -116,7 +116,8 @@ namespace Halloumi.Shuffler.AudioEngine.Models
         }
 
         /// <summary>
-        ///     Gets or sets the gain (volume adjustment) for the track
+        ///     The gain the stream plays with, in dB (for a track, its ReplayGain plus the preamp: docs/replay-gain.md).
+        ///     After changing it on a loaded stream, call AudioStreamHelper.SetReplayGain.
         /// </summary>
         public float Gain { get; set; }
 
@@ -167,7 +168,7 @@ namespace Halloumi.Shuffler.AudioEngine.Models
         /// <returns>True if the gain channel has been initialized</returns>
         internal bool IsGainChannelInitialized()
         {
-            return GainChannel == int.MinValue;
+            return GainChannel != int.MinValue;
         }
 
         /// <summary>
