@@ -879,6 +879,27 @@ namespace Halloumi.Shuffler
             }, cancel);
         }
 
+        /// <summary>
+        ///     Copies the track's stems to <paramref name="folder" /> as WAVs ("Artist - Title [Vocals].wav"), for use
+        ///     outside Shuffler. Throws if the track has no usable stems. Returns the files written.
+        /// </summary>
+        public Task<IList<string>> ExportStemsAsync(string filename, string folder)
+        {
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track == null) throw new FileNotFoundException("The track file wasn't found.", filename);
+            return Task.Run(() => StemExporter.Export(track.Filename, track.Artist, track.Title, folder));
+        }
+
+        /// <summary>The folder stems were last exported to.</summary>
+        public string GetExportStemsFolder() => Settings.Default.ExportStemsFolder;
+
+        public void SetExportStemsFolder(string folder)
+        {
+            if (Settings.Default.ExportStemsFolder == folder) return;
+            Settings.Default.ExportStemsFolder = folder;
+            Settings.Default.Save();
+        }
+
         /// <summary>What the current track's stems are doing, for the Stems panel.</summary>
         public StemPlaybackState GetStemPlayback() => new StemPlaybackState
         {

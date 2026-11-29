@@ -25,6 +25,8 @@ namespace Halloumi.Shuffler.Forms
     ///     (for Edit Shuffler Details). From Playlist/Library it isn't modal, so DJing carries on while it works;
     ///     it's owned by the main window, and only one is open at a time so two separations never share the GPU.
     ///     From Edit Shuffler Details it's modal over that window, as before.
+    ///     Export Stems (Playlist/Library) uses the same window with an export folder: tracks without stems are
+    ///     created first, then every track's stems are written to the folder as WAVs (StemExporter).
     ///     Built in code, but laid out like the designer-built dialogs: a Content panel, a bevelled line and a
     ///     ButtonStrip with 116 x 38 buttons on the right, Krypton radio buttons and bold Segoe UI captions.
     /// </summary>
@@ -55,6 +57,9 @@ namespace Halloumi.Shuffler.Forms
         private readonly bool _isBatch;
         private readonly bool _startImmediately;
 
+        /// <summary>Export Stems: where the WAVs go. Null when only creating stems.</summary>
+        private readonly string _exportFolder;
+
         private readonly System.Windows.Forms.Panel _setupPanel;
         private readonly KryptonRadioButton _rbGeneral;
         private readonly KryptonRadioButton _rbRock;
@@ -71,20 +76,29 @@ namespace Halloumi.Shuffler.Forms
         private readonly Button _btnSecondary;
 
         private List<int> _queuedIndices = new List<int>();
+
+        /// <summary>The queued tracks whose stems are created (the rest are only exported).</summary>
+        private HashSet<int> _createIndices = new HashSet<int>();
+
         private StemPreset _preset;
         private string _current = "";
+        private string _activity = "Separating the vocals and instrumental...";
         private int _done;
         private int _succeeded;
         private double _completedSeconds;
         private bool _running;
         private bool _finished;
 
-        private FrmCreateStems(ShufflerApplication application, List<string> filenames, StemPreset preset, bool startImmediately)
+        private bool IsExport => _exportFolder != null;
+
+        private FrmCreateStems(ShufflerApplication application, List<string> filenames, StemPreset preset, bool startImmediately,
+            string exportFolder = null)
         {
             _application = application;
             _allFilenames = filenames;
             _preset = preset;
             _startImmediately = startImmediately;
+            _exportFolder = exportFolder;
             _isBatch = filenames.Count > 1;
             _existingFilenames = new HashSet<string>(
                 filenames.Where(application.HasStems),
@@ -97,7 +111,7 @@ namespace Halloumi.Shuffler.Forms
             AutoScaleDimensions = new SizeF(8F, 16F);
             AutoScaleMode = AutoScaleMode.Font;
 
-            Text = "Create Stems";
+            Text = IsExport ? "Export Stems" : "Create Stems";
             AllowFormChrome = false;
             UseApplicationIcon = true;
             FormBorderStyle = _isBatch ? FormBorderStyle.Sizable : FormBorderStyle.FixedDialog;
@@ -128,9 +142,17 @@ namespace Halloumi.Shuffler.Forms
                 Visible = !startImmediately
             };
 
-            var lblPreset = CreateCaption(_isBatch
-                ? "Separation model for " + filenames.Count + " tracks:"
-                : "Separation model for " + GetTrackDisplayName(filenames[0]) + ":");
+            var missingCount = filenames.Count - _existingFilenames.Count;
+            string presetCaption;
+            if (IsExport)
+                presetCaption = (_isBatch
+                    ? missingCount + " of " + filenames.Count + " tracks have no stems."
+                    : GetTrackDisplayName(filenames[0]) + " has no stems.") + " Model to create them with:";
+            else
+                presetCaption = _isBatch
+                    ? "Separation model for " + filenames.Count + " tracks:"
+                    : "Separation model for " + GetTrackDisplayName(filenames[0]) + ":";
+            var lblPreset = CreateCaption(presetCaption);
 
             _rbGeneral = CreateRadioButton("General (BS-Roformer: vocals and instrumental)", preset == StemPreset.General);
             _rbRock = CreateRadioButton("Rock (RiffForge: vocals and instrumental for guitar-driven rock and metal)",
@@ -153,9 +175,12 @@ namespace Halloumi.Shuffler.Forms
                 ? (_isBatch ? "All " + filenames.Count + " tracks already have stems:" : "This track already has stems:")
                 : _existingFilenames.Count + " of " + filenames.Count + " tracks already have stems:");
 
-            _rbSkipExisting = CreateRadioButton("Skip existing", !allHaveStems);
-            _rbSkipExisting.Enabled = !allHaveStems;
-            var rbReplaceExisting = CreateRadioButton("Replace existing", allHaveStems);
+            // creating: skipping only makes sense when some are missing. Exporting: existing stems are used unless
+            // they're to be made again
+            var keepExisting = IsExport || !allHaveStems;
+            _rbSkipExisting = CreateRadioButton(IsExport ? "Use existing" : "Skip existing", keepExisting);
+            _rbSkipExisting.Enabled = keepExisting;
+            var rbReplaceExisting = CreateRadioButton("Replace existing", !keepExisting);
             var existingChoices = CreateChoicesPanel(FlowDirection.LeftToRight);
             existingChoices.Controls.Add(_rbSkipExisting);
             existingChoices.Controls.Add(rbReplaceExisting);
@@ -256,7 +281,7 @@ namespace Halloumi.Shuffler.Forms
 
             _btnPrimary = new Button
             {
-                Text = startImmediately ? "Stop" : "Start",
+                Text = startImmediately ? "Stop" : (exportFolder != null ? "Export" : "Start"),
                 Size = new Size(116, 38),
                 Margin = new Padding(5)
             };
@@ -312,6 +337,9 @@ namespace Halloumi.Shuffler.Forms
                 if (_startImmediately)
                 {
                     _queuedIndices = Enumerable.Range(0, _allFilenames.Count).ToList();
+                    // creating: every track. Exporting: only those without stems (none, when it starts immediately)
+                    _createIndices = new HashSet<int>(_queuedIndices.Where(i =>
+                        !IsExport || !_existingFilenames.Contains(_allFilenames[i])));
                     await Run();
                 }
             };
@@ -387,6 +415,57 @@ namespace Halloumi.Shuffler.Forms
         }
 
         /// <summary>
+        ///     Asks for a folder, then exports the tracks' stems there as WAVs (for Ableton etc.), creating them
+        ///     first for tracks that have none (from Playlist or Library). Returns straight away; the window carries
+        ///     on by itself, and opens the folder when it's done.
+        /// </summary>
+        public static void ExportStems(IWin32Window owner, ShufflerApplication application, IEnumerable<string> filenames)
+        {
+            var tracks = filenames.Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (tracks.Count == 0 || IsRunning) return;
+
+            string folder;
+            using (var dialog = new FolderBrowserDialog
+            {
+                Description = "Export the stems as WAV files to:",
+                ShowNewFolderButton = true,
+                SelectedPath = application.GetExportStemsFolder() ?? ""
+            })
+            {
+                if (dialog.ShowDialog(owner) != DialogResult.OK) return;
+                folder = dialog.SelectedPath;
+            }
+            application.SetExportStemsFolder(folder);
+
+            // tracks without stems are created first, if they can be here
+            var withStems = tracks.Where(application.HasStems).ToList();
+            if (withStems.Count < tracks.Count)
+            {
+                var reason = application.WhyStemsCantBeCreated(StemPreset.General);
+                if (reason != null && application.WhyStemsCantBeCreated(StemPreset.Rock) != null)
+                {
+                    var missing = tracks.Count - withStems.Count;
+                    var message = (missing == 1 && tracks.Count == 1 ? "This track has" : missing + " of the tracks have") +
+                                  " no stems, and stems can't be created here: " + reason;
+                    if (withStems.Count == 0)
+                    {
+                        MessageBox.Show(owner, message, "Export Stems", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+
+                    var answer = MessageBox.Show(owner, message + "\n\nExport the " + withStems.Count + " that have stems?",
+                        "Export Stems", MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
+                    if (answer != DialogResult.OK) return;
+                    tracks = withStems;
+                }
+            }
+
+            // when every track has stems there's nothing to choose: export straight away
+            var allHaveStems = tracks.All(application.HasStems);
+            Open(owner, new FrmCreateStems(application, tracks, application.StemPreset, allHaveStems, folder));
+        }
+
+        /// <summary>
         ///     Immediately creates stems for a single track using the given preset (from Edit Shuffler Details),
         ///     asking only if the track already has stems. Modal: returns when finished or stopped.
         /// </summary>
@@ -448,31 +527,40 @@ namespace Halloumi.Shuffler.Forms
                 return;
             }
 
-            // Setup -> Running
-            var preset = _rbRock.Checked ? StemPreset.Rock : StemPreset.General;
-            var reason = _application.WhyStemsCantBeCreated(preset);
-            if (reason != null)
-            {
-                MessageBox.Show(this, reason, "Create Stems", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            _preset = preset;
-            _application.StemPreset = preset;
-
-            var skipExisting = _existingFilenames.Count > 0 && _rbSkipExisting.Checked;
-            _queuedIndices = new List<int>();
+            // Setup -> Running. Which tracks get stems made, and which are queued at all: when exporting, every
+            // track is (existing stems are exported as they are); when only creating, kept ones are skipped
+            var keepExisting = _existingFilenames.Count > 0 && _rbSkipExisting.Checked;
+            var create = new HashSet<int>();
+            var queued = new List<int>();
             for (var i = 0; i < _allFilenames.Count; i++)
             {
-                if (skipExisting && _existingFilenames.Contains(_allFilenames[i]))
+                var keep = keepExisting && _existingFilenames.Contains(_allFilenames[i]);
+                if (!keep) create.Add(i);
+                if (!keep || IsExport) queued.Add(i);
+            }
+
+            var preset = _rbRock.Checked ? StemPreset.Rock : StemPreset.General;
+            if (create.Count > 0)
+            {
+                var reason = _application.WhyStemsCantBeCreated(preset);
+                if (reason != null)
                 {
-                    SetRowStatus(i, "Skipped (has stems)", "", SystemColors.GrayText, SystemColors.Window);
+                    MessageBox.Show(this, reason, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
                 }
-                else
-                {
+
+                _preset = preset;
+                _application.StemPreset = preset;
+            }
+
+            _queuedIndices = queued;
+            _createIndices = create;
+            for (var i = 0; i < _allFilenames.Count; i++)
+            {
+                if (queued.Contains(i))
                     SetRowStatus(i, "Pending", "", SystemColors.WindowText, SystemColors.Window);
-                    _queuedIndices.Add(i);
-                }
+                else
+                    SetRowStatus(i, "Skipped (has stems)", "", SystemColors.GrayText, SystemColors.Window);
             }
 
             if (_queuedIndices.Count == 0)
@@ -521,16 +609,30 @@ namespace Halloumi.Shuffler.Forms
                 var filename = _allFilenames[rowIndex];
                 _current = GetTrackDisplayName(filename);
                 _lblTrack.Text = (_queuedIndices.Count > 1 ? "Track " + (q + 1) + " of " + _queuedIndices.Count + ": " : "") + _current;
-                SetRowStatus(rowIndex, "Separating...", "", SystemColors.HighlightText, SystemColors.Highlight);
                 _trackTime.Restart();
-                ShowTime();
 
                 try
                 {
-                    await _application.CreateStemsAsync(filename, _cancel.Token, _preset);
+                    if (_createIndices.Contains(rowIndex))
+                    {
+                        _activity = "Separating the vocals and instrumental...";
+                        SetRowStatus(rowIndex, "Separating...", "", SystemColors.HighlightText, SystemColors.Highlight);
+                        ShowTime();
+                        await _application.CreateStemsAsync(filename, _cancel.Token, _preset);
+                    }
+
+                    if (IsExport)
+                    {
+                        _activity = "Exporting the stems...";
+                        SetRowStatus(rowIndex, "Exporting...", "", SystemColors.HighlightText, SystemColors.Highlight);
+                        ShowTime();
+                        await _application.ExportStemsAsync(filename, _exportFolder);
+                    }
+
                     _succeeded++;
                     _completedSeconds += _trackTime.Elapsed.TotalSeconds;
-                    SetRowStatus(rowIndex, "Done", FormatDuration((int)_trackTime.Elapsed.TotalSeconds), Color.DarkGreen, SystemColors.Window);
+                    SetRowStatus(rowIndex, IsExport ? "Exported" : "Done", FormatDuration((int)_trackTime.Elapsed.TotalSeconds),
+                        Color.DarkGreen, SystemColors.Window);
                 }
                 catch (OperationCanceledException)
                 {
@@ -559,6 +661,9 @@ namespace Halloumi.Shuffler.Forms
             _running = false;
             _finished = true;
 
+            // exported: show the WAVs, ready to drag into Ableton
+            if (IsExport && _succeeded > 0) OpenExportFolder();
+
             if (_failed.Count == 0)
             {
                 Close();
@@ -576,9 +681,21 @@ namespace Halloumi.Shuffler.Forms
             }
             else
             {
-                MessageBox.Show(this, "Stems couldn't be created for:\n\n" + string.Join("\n\n", _failed), "Create Stems",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Stems couldn't be " + (IsExport ? "exported" : "created") + " for:\n\n" +
+                                      string.Join("\n\n", _failed), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 Close();
+            }
+        }
+
+        private void OpenExportFolder()
+        {
+            try
+            {
+                Process.Start("explorer.exe", "\"" + _exportFolder + "\"");
+            }
+            catch
+            {
+                // opening Explorer is a convenience; the files are there either way
             }
         }
 
@@ -613,7 +730,7 @@ namespace Halloumi.Shuffler.Forms
             var trackSeconds = (int)_trackTime.Elapsed.TotalSeconds;
             if (_queuedIndices.Count <= 1)
             {
-                _lblTime.Text = "Separating the vocals and instrumental... " + FormatDuration(trackSeconds);
+                _lblTime.Text = _activity + " " + FormatDuration(trackSeconds);
                 return;
             }
 

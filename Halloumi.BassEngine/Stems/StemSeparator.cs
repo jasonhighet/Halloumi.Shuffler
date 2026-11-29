@@ -97,7 +97,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
                 var vocals = Path.Combine(work, "vocals.wav");
                 var instrumental = Path.Combine(work, "instrumental.wav");
 
-                DecodeToWav(trackFile, input);
+                WavWriter.Write(trackFile, input, asFloat: true); // the track as the engine plays it
                 cancel.ThrowIfCancellationRequested();
 
                 RunSeparator(input, vocals, instrumental, preset, cancel);
@@ -126,62 +126,6 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             {
                 try { Directory.Delete(work, true); }
                 catch { /* a temporary file still open; Windows clears the temp folder */ }
-            }
-        }
-
-        /// <summary>The track as the engine plays it (same decode flags), as a 32-bit float WAV.</summary>
-        private static void DecodeToWav(string trackFile, string target)
-        {
-            var handle = Bass.BASS_StreamCreateFile(trackFile, 0, 0,
-                BASSFlag.BASS_SAMPLE_FLOAT | BASSFlag.BASS_STREAM_DECODE | BASSFlag.BASS_STREAM_PRESCAN);
-            if (handle == 0) throw new InvalidOperationException("Can't open the track: " + Bass.BASS_ErrorGetCode());
-
-            try
-            {
-                var info = Bass.BASS_ChannelGetInfo(handle);
-                var channels = (short)Math.Max(1, info.chans);
-                var dataBytes = Bass.BASS_ChannelGetLength(handle, BASSMode.BASS_POS_BYTE);
-                if (dataBytes <= 0 || dataBytes > int.MaxValue - 64) throw new InvalidOperationException("The track is too long to separate.");
-
-                using (var stream = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
-                using (var writer = new BinaryWriter(stream))
-                {
-                    writer.Write(Encoding.ASCII.GetBytes("RIFF"));
-                    writer.Write((int)(36 + dataBytes));
-                    writer.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
-                    writer.Write(16);
-                    writer.Write((short)3); // IEEE float
-                    writer.Write(channels);
-                    writer.Write(info.freq);
-                    writer.Write(info.freq * channels * 4);
-                    writer.Write((short)(channels * 4));
-                    writer.Write((short)32);
-                    writer.Write(Encoding.ASCII.GetBytes("data"));
-                    var sizePosition = stream.Position;
-                    writer.Write((int)dataBytes);
-
-                    var buffer = new byte[1 << 16];
-                    long written = 0;
-                    int got;
-                    while ((got = Bass.BASS_ChannelGetData(handle, buffer, buffer.Length)) > 0)
-                    {
-                        writer.Write(buffer, 0, got);
-                        written += got;
-                    }
-
-                    if (written != dataBytes)
-                    {
-                        // the length BASS gave was off: fix the header to what was decoded
-                        stream.Position = 4;
-                        writer.Write((int)(36 + written));
-                        stream.Position = sizePosition;
-                        writer.Write((int)written);
-                    }
-                }
-            }
-            finally
-            {
-                Bass.BASS_StreamFree(handle);
             }
         }
 

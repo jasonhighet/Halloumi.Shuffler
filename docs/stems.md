@@ -285,6 +285,17 @@ How a track is done (`Halloumi.BassEngine/Stems/StemSeparator.cs`, through `Shuf
 
 **Test (2026-11-29, RTX 3070):** Whole Lotta Love (4:24) took 120 s at overlap 4, 103 s of it the separation (60 s and 46 s at overlap 2). Offset 0, match 40.2 dB, level correction ×1.02. Against the UVR-made stems: instrumental 40 dB apart, vocals 29 dB. Stopped after 8 s: cancelled, no files.
 
+## Exporting stems (built)
+
+**Export Stems...** (library and playlist track menus, next to Create Stems) copies the selected tracks' stems out as WAVs, for use outside Shuffler (Ableton etc.):
+
+- A folder dialog asks where (remembered as `ExportStemsFolder`). The files are `<Artist> - <Title> [Vocals].wav` and `[Instrumental].wav`, replacing files of the same name.
+- It's the Create Stems window with an export folder, so it isn't modal and only one runs at a time. Tracks without stems are created first: the setup step asks for the model, and for tracks that have stems, *Use existing* (default) or *Replace existing*. When every track has stems it starts straight away. Each track is exported once its stems are made. When it's done, the folder opens in Explorer.
+- If stems can't be created on this machine, tracks without them are left out (it asks first), or it says why if none have any.
+- `StemExporter` (`Halloumi.BassEngine/Stems/`, through `ShufflerApplication.ExportStemsAsync`) decodes each library FLAC as 16-bit and writes it with `WavWriter` (the same writer the separator uses for its input). The library's stems are 16-bit and lined up with the track, so the WAVs are an exact copy: 16-bit, the track's rate and length, lined up with the original from sample 0. Each file is written to a temporary name and swapped in.
+
+**Test (2026-11-29):** Can I Kick It: both WAVs identical, sample for sample, to the FLACs, and exactly the track's length (11,172,719 frames at 44.1 kHz). 0.4 s for the pair.
+
 ## Saving switch points (later)
 
 Not in this version. When it comes, it fits the existing automation (`AutomationPlayer`, `TriggerRecorder`, `Halloumi.Shuffler.AutomationAttributes.xml`), which already records track FX sends and sample triggers: stem switches and vocal sends would be two more trigger types. To keep that easy, all dub state (mode, send open, later stem levels) lives in one place in `StemPlayer`, so recording means logging its changes.

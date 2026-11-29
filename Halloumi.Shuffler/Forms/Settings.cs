@@ -27,6 +27,7 @@ namespace Halloumi.Shuffler.Forms
             MinimizeToTray = true;
             LimitSongLength = true;
             ExportPlaylistFolder = "";
+            ExportStemsFolder = "";
             Volume = 100;
             LoopVolume = 100;
             ShowMixableTracks = false;
@@ -149,6 +150,9 @@ namespace Halloumi.Shuffler.Forms
         public bool LimitSongLength { get; set; }
 
         public string ExportPlaylistFolder { get; set; }
+
+        /// <summary>The folder stems were last exported to as WAVs (Export Stems).</summary>
+        public string ExportStemsFolder { get; set; }
 
         public decimal Volume { get; set; }
 

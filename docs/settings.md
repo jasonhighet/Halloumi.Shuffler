@@ -21,6 +21,7 @@ They are loaded by `ShufflerApplication.LoadSettings()` and saved by `ShufflerAp
 | `VocalSendVstPlugin` / `VocalSendVstPluginParameters` | The vocal send's VST plug-in and its settings (Plugin Settings). See [stems.md](stems.md) |
 | `VocalSendDelayNotes` | The vocal send's delay length in notes (0.25 = 1/4; 0 = bypassed), set on the Stems strip |
 | `ExportPlaylistFolder` | Default destination when exporting playlists |
+| `ExportStemsFolder` | The folder stems were last exported to as WAVs (Export Stems) |
 | `KeyFinderFolder` | Path to the external key-detection tool |
 | `AnalogXScratchFolder` | Path to the AnalogX Scratch effect |
 | `ImportShufflerFilesFolder` | Source folder when importing extended attributes from another library |

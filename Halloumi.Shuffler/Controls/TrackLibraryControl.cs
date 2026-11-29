@@ -65,7 +65,18 @@ namespace Halloumi.Shuffler.Controls
             mnuCreateStems.Click += (s, e) =>
                 FrmCreateStems.CreateStems(FindForm(), ShufflerApplication, GetSelectedTracks().Select(t => t.Filename));
             mnuTrack.Items.Insert(mnuTrack.Items.IndexOf(mnuRemoveShufflerDetails) + 1, mnuCreateStems);
-            mnuTrack.Opening += (s, e) => mnuCreateStems.Enabled = !FrmCreateStems.IsRunning; // one run at a time
+
+            // ...and copy them out as WAVs, for Ableton etc.
+            var mnuExportStems = new ToolStripMenuItem("E&xport Stems...");
+            mnuExportStems.Click += (s, e) =>
+                FrmCreateStems.ExportStems(FindForm(), ShufflerApplication, GetSelectedTracks().Select(t => t.Filename));
+            mnuTrack.Items.Insert(mnuTrack.Items.IndexOf(mnuCreateStems) + 1, mnuExportStems);
+
+            mnuTrack.Opening += (s, e) => // one run at a time
+            {
+                mnuCreateStems.Enabled = !FrmCreateStems.IsRunning;
+                mnuExportStems.Enabled = !FrmCreateStems.IsRunning;
+            };
 
             mnuRenameGenre.Click += mnuRenameGenre_Click;
             mnuUpdateGenre.Click += mnuUpdateGenre_Click;
