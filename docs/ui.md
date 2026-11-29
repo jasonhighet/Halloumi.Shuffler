@@ -288,7 +288,9 @@ All forms and controls use ComponentFactory.Krypton 4.3.2 for visual theming. Th
 
 ## Form state persistence
 
-Window sizes and positions are saved to `Settings.Default.FormStateSettings` as a serialised dictionary keyed by form type name. `LeftRightSplit` and `TrackSplit` store splitter positions. These are restored on next launch.
+Window sizes and positions are saved to `Settings.Default.FormStateSettings` as a serialised dictionary keyed by form type name. These are restored on next launch.
+
+Dividers (the Mixer view's waveform and Samples dividers, the playlist's and library's Mixable Tracks panels, the library's Genre / Artist / Album columns and browsers' height) are remembered by `Controls/SplitterMemory.cs` in the `SplitterPositions` setting. Only a drag saves, and the saved position is put back whenever the divider changes size, because a split container stretches its panels in proportion when resized and the views are laid out at design size before the window opens full size.
 
 ---
 

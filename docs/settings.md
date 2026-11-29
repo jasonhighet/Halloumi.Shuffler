@@ -123,12 +123,10 @@ They are loaded by `ShufflerApplication.LoadSettings()` and saved by `ShufflerAp
 | `ShowMixableTracks` | bool | Show the compatible-tracks panel |
 | `VisualsShown` | bool | Show visualisation panel |
 | `MixOverviewHidden` | bool | Hide the Mixer view's waveform strip (View > Mixer Waveform) |
-| `MixOverviewHeight` | int | Height of the Mixer view's waveform strip in pixels; 0 until the splitter is first dragged |
+| `SplitterPositions` | string | Where each divider was last dragged to, in pixels: `Name=position;…`. Names: `Mixer.Waveform`, `Mixer.Samples`, `Playlist.MixableTracks`, `Library.Columns`, `Library.GenreArtist`, `Library.Browsers`, `Library.MixableTracks`. A divider not listed sits at its default proportion. See `Controls/SplitterMemory.cs` |
 | `AlbumArtShown` | bool | Show album art |
 | `ShowTrackDetails` | bool | Show track detail panel |
 | `ShowPlayer` | bool | Show the player controls panel |
-| `LeftRightSplit` | int | Left panel width (splitter position) |
-| `TrackSplit` | int | Track list height (splitter position) |
 | `MixableRankFilterIndex` | int | Selected minimum mix rank filter (0–5) |
 | `MixableViewIndex` | int | Selected view in the mixable tracks panel |
 | `FormStateSettings` | serialised dict | Window sizes and positions, keyed by form type name |

@@ -267,9 +267,9 @@ Rules, live: a throw from Full and from Instrumental is Full while held and Inst
 - the button on **Edit Shuffler Details** (that track);
 - the library's and the playlist's track right-click menus (all the selected tracks).
 
-Both open `Forms/FrmCreateStems.cs`, a modal window showing the track it's on ("Track 2 of 5"), how long it has taken, and **Stop**. It's modal on purpose: separating works the GPU hard, and audio played at the same time glitches. Stems are made at home, not live (the live machine has no GPU; the stems folder is copied over with the library).
+Both open `Forms/FrmCreateStems.cs`, a window showing the track it's on ("Track 2 of 5"), how long it has taken, and **Stop**. From the library and playlist menus it isn't modal, so you can keep DJing while it works (the separator runs at below-normal priority, but it works the GPU hard, so audio can still glitch). While it's open, **Create Stems...** is greyed out on both menus and in Edit Shuffler Details (`FrmCreateStems.IsRunning` / `RunningChanged`), so two separations never share the GPU. From Edit Shuffler Details it's modal over that window. Stems are made at home, not live (the live machine has no GPU; the stems folder is copied over with the library).
 
-- **Already has stems:** for one track, *Replace them?* (OK / Cancel). For several, one question: Yes replaces, No skips those tracks, Cancel does nothing.
+- **Already has stems:** from Edit Shuffler Details, *Replace them?* (OK / Cancel). From the menus, the window's setup step offers *Skip existing* or *Replace existing*, next to the choice of model.
 - **Stop** (or closing the window) kills the separator and saves nothing for that track. Tracks already finished keep their stems.
 - **Failures** are listed together at the end, with the separator's log path (`%TEMP%\Halloumi.Shuffler.StemSeparator.log`).
 - Stems are never switched off per track and nothing is stored in the track's details. A machine without the stem files (or with no Stems Folder set) just shows "No stems." on the Stems strip.

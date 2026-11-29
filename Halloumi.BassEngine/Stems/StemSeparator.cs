@@ -8,9 +8,16 @@ using Un4seen.Bass;
 
 namespace Halloumi.Shuffler.AudioEngine.Stems
 {
+    /// <summary>Separation model preset for creating stems.</summary>
+    public enum StemPreset
+    {
+        General,
+        Rock
+    }
+
     /// <summary>
     ///     Creates a track's stems (docs/stems.md, step 5): splits it into vocals and instrumental with BS-Roformer
-    ///     and saves them in the stems library.
+    ///     (General) or RiffForge (Rock) and saves them in the stems library.
     ///     <list type="number">
     ///         <item>The track is decoded by BASS, as it's played, to a 32-bit float WAV, so the stems line up with it
     ///             from the first sample.</item>
@@ -26,7 +33,9 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
     /// </summary>
     public static class StemSeparator
     {
-        private const string ModelFile = "model_bs_roformer_ep_317_sdr_12.9755.ckpt";
+        private const string GeneralModelFile = "model_bs_roformer_ep_317_sdr_12.9755.ckpt";
+        private const string RockModelFile = "mbr_inst_rifforge_meskvlla33.ckpt";
+        private const string RockConfigFile = "mbr_inst_rifforge_meskvlla33_config.yaml";
 
         /// <summary>The least vocals + instrumental must cancel the track by (see <see cref="CreateStems" />).</summary>
         private const double MinimumMatchDb = 20;
@@ -46,15 +55,27 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         /// <summary>The separator's output from the last run (Python's log), for when something goes wrong.</summary>
         public static string LogFile => Path.Combine(Path.GetTempPath(), "Halloumi.Shuffler.StemSeparator.log");
 
-        /// <summary>Null if stems can be created here, otherwise why not.</summary>
-        public static string WhyNotAvailable()
+        /// <summary>Null if stems can be created here for the chosen preset, otherwise why not.</summary>
+        public static string WhyNotAvailable(StemPreset preset = StemPreset.General)
         {
             if (string.IsNullOrWhiteSpace(StemLibrary.Folder)) return "No stems folder is set (Settings).";
             if (!File.Exists(PythonExe))
                 return "TalentScout's stem separator isn't installed (" + Root + "). Run tools\\setup-separator.ps1 from TalentScout.";
-            if (!File.Exists(Path.Combine(ModelsFolder, ModelFile)))
-                return "The BS-Roformer model is missing from " + ModelsFolder + ". Run TalentScout's tools\\setup-separator.ps1.";
             if (!File.Exists(Script)) return "Separator\\separate_stems.py is missing from Shuffler's folder.";
+
+            if (preset == StemPreset.Rock)
+            {
+                if (!File.Exists(Path.Combine(ModelsFolder, RockModelFile)) ||
+                    !File.Exists(Path.Combine(ModelsFolder, RockConfigFile)))
+                    return "The RiffForge model (" + RockModelFile + ") is missing from " + ModelsFolder +
+                           ". Install it in UVR and run TalentScout's tools\\setup-separator.ps1.";
+            }
+            else
+            {
+                if (!File.Exists(Path.Combine(ModelsFolder, GeneralModelFile)))
+                    return "The BS-Roformer model is missing from " + ModelsFolder + ". Run TalentScout's tools\\setup-separator.ps1.";
+            }
+
             return null;
         }
 
@@ -62,9 +83,10 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         ///     Creates the track's stems in the stems library, replacing any it has. Throws if anything goes wrong,
         ///     or <see cref="OperationCanceledException" /> if cancelled (the separation is stopped; nothing is saved).
         /// </summary>
-        public static void CreateStems(string trackFile, string artist, string title, CancellationToken cancel)
+        public static void CreateStems(string trackFile, string artist, string title, CancellationToken cancel,
+            StemPreset preset = StemPreset.General)
         {
-            var reason = WhyNotAvailable();
+            var reason = WhyNotAvailable(preset);
             if (reason != null) throw new InvalidOperationException(reason);
 
             var work = Path.Combine(Path.GetTempPath(), "Halloumi.Shuffler.Stems", Guid.NewGuid().ToString("N"));
@@ -78,7 +100,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
                 DecodeToWav(trackFile, input);
                 cancel.ThrowIfCancellationRequested();
 
-                RunSeparator(input, vocals, instrumental, cancel);
+                RunSeparator(input, vocals, instrumental, preset, cancel);
                 cancel.ThrowIfCancellationRequested();
 
                 var stems = new Dictionary<StemType, string>
@@ -163,10 +185,11 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             }
         }
 
-        private static void RunSeparator(string input, string vocals, string instrumental, CancellationToken cancel)
+        private static void RunSeparator(string input, string vocals, string instrumental, StemPreset preset, CancellationToken cancel)
         {
-            var arguments = string.Format("-I -u \"{0}\" --input \"{1}\" --vocals \"{2}\" --instrumental \"{3}\" --models \"{4}\" --bin \"{5}\"",
-                Script, input, vocals, instrumental, ModelsFolder, BinFolder);
+            var presetArg = preset == StemPreset.Rock ? "rock" : "general";
+            var arguments = string.Format("-I -u \"{0}\" --input \"{1}\" --vocals \"{2}\" --instrumental \"{3}\" --models \"{4}\" --bin \"{5}\" --preset {6}",
+                Script, input, vocals, instrumental, ModelsFolder, BinFolder, presetArg);
 
             var log = new StringBuilder();
             using (var process = new Process

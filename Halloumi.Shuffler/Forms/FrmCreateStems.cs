@@ -2,164 +2,651 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
+using ComponentFactory.Krypton.Toolkit;
+using Halloumi.Common.Windows.Controls;
 using Halloumi.Common.Windows.Forms;
-using Label = Halloumi.Common.Windows.Controls.Label;
+using Halloumi.Shuffler.AudioEngine.Stems;
 using Button = Halloumi.Common.Windows.Controls.Button;
+using Label = Halloumi.Common.Windows.Controls.Label;
+using LabelStyle = Halloumi.Common.Windows.Controls.LabelStyle;
+using ListView = Halloumi.Common.Windows.Controls.ListView;
+using Panel = Halloumi.Common.Windows.Controls.Panel;
+using ProgressBar = Halloumi.Common.Windows.Controls.ProgressBar;
 
 namespace Halloumi.Shuffler.Forms
 {
     /// <summary>
-    ///     Creates stems for one or more tracks (docs/stems.md, step 5): a modal progress window with the track it's
-    ///     on, how long it's taken, and Stop. Used by Edit Shuffler Details and the library's Create Stems menu.
-    ///     Modal on purpose: separating works the GPU hard, and audio played meanwhile glitches.
+    ///     Creates stems for one or more tracks (docs/stems.md, step 5): a minimizable window that either
+    ///     starts with a setup step (preset + existing-stems handling, for Playlist/Library) or starts immediately
+    ///     (for Edit Shuffler Details). From Playlist/Library it isn't modal, so DJing carries on while it works;
+    ///     it's owned by the main window, and only one is open at a time so two separations never share the GPU.
+    ///     From Edit Shuffler Details it's modal over that window, as before.
+    ///     Built in code, but laid out like the designer-built dialogs: a Content panel, a bevelled line and a
+    ///     ButtonStrip with 116 x 38 buttons on the right, Krypton radio buttons and bold Segoe UI captions.
     /// </summary>
     public class FrmCreateStems : BaseForm
     {
+        private const int ProgressBarHeight = 20;
+
+        /// <summary>The open Create Stems window, if any: only one runs at a time.</summary>
+        private static FrmCreateStems _openForm;
+
+        /// <summary>
+        ///     True while a Create Stems window is open (setting up or separating). Everything that starts
+        ///     creating stems is disabled meanwhile, so two separations never share the GPU.
+        /// </summary>
+        public static bool IsRunning => _openForm != null && !_openForm.IsDisposed;
+
+        /// <summary>Raised on the UI thread when <see cref="IsRunning" /> changes.</summary>
+        public static event EventHandler RunningChanged;
+
         private readonly ShufflerApplication _application;
-        private readonly List<string> _filenames;
+        private readonly List<string> _allFilenames;
+        private readonly HashSet<string> _existingFilenames;
         private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
         private readonly Stopwatch _trackTime = new Stopwatch();
+        private readonly Stopwatch _totalTime = new Stopwatch();
         private readonly System.Windows.Forms.Timer _timer = new System.Windows.Forms.Timer { Interval = 500 };
         private readonly List<string> _failed = new List<string>();
+        private readonly bool _isBatch;
+        private readonly bool _startImmediately;
+
+        private readonly System.Windows.Forms.Panel _setupPanel;
+        private readonly KryptonRadioButton _rbGeneral;
+        private readonly KryptonRadioButton _rbRock;
+        private readonly KryptonRadioButton _rbSkipExisting;
+
+        private readonly System.Windows.Forms.Panel _progressHeaderPanel;
         private readonly Label _lblTrack;
+        private readonly ProgressBar _progressBar;
         private readonly Label _lblTime;
-        private readonly Button _btnStop;
+
+        private readonly ListView _lstTracks;
+        private readonly Label _lblSummary;
+        private readonly Button _btnPrimary;
+        private readonly Button _btnSecondary;
+
+        private List<int> _queuedIndices = new List<int>();
+        private StemPreset _preset;
         private string _current = "";
         private int _done;
+        private int _succeeded;
+        private double _completedSeconds;
+        private bool _running;
         private bool _finished;
 
-        private FrmCreateStems(ShufflerApplication application, List<string> filenames)
+        private FrmCreateStems(ShufflerApplication application, List<string> filenames, StemPreset preset, bool startImmediately)
         {
             _application = application;
-            _filenames = filenames;
+            _allFilenames = filenames;
+            _preset = preset;
+            _startImmediately = startImmediately;
+            _isBatch = filenames.Count > 1;
+            _existingFilenames = new HashSet<string>(
+                filenames.Where(application.HasStems),
+                StringComparer.OrdinalIgnoreCase);
 
-            Text = "Create Stems";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            StartPosition = FormStartPosition.CenterParent;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowInTaskbar = false;
-            ClientSize = new Size(620, 170);
+            SuspendLayout();
+
+            // the sizes below are in the designer-built dialogs' units (8 x 16 font); declaring that here lets
+            // WinForms scale them to the screen's DPI, as it does for those dialogs, so text isn't clipped
+            AutoScaleDimensions = new SizeF(8F, 16F);
             AutoScaleMode = AutoScaleMode.Font;
 
-            var panel = new Halloumi.Common.Windows.Controls.Panel
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(14),
-                Style = Halloumi.Common.Windows.Controls.PanelStyle.Content
-            };
-            _lblTrack = new Label { Dock = DockStyle.Top, Height = 56, Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption, Text = "Starting..." };
-            _lblTime = new Label { Dock = DockStyle.Top, Height = 34, Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption };
-            _btnStop = new Button { Text = "Stop", Size = new Size(116, 38), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
-            _btnStop.Location = new Point(ClientSize.Width - _btnStop.Width - 16, ClientSize.Height - _btnStop.Height - 14);
-            _btnStop.Click += (s, e) => Stop();
+            Text = "Create Stems";
+            AllowFormChrome = false;
+            UseApplicationIcon = true;
+            FormBorderStyle = _isBatch ? FormBorderStyle.Sizable : FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false;
+            MinimizeBox = true;
+            ShowInTaskbar = false;
+            ClientSize = _isBatch
+                ? new Size(740, 480)
+                : new Size(620, startImmediately ? 175 : (_existingFilenames.Count > 0 ? 250 : 195));
+            // the minimum is set once the form has been scaled to the screen (see Load below)
 
-            panel.Controls.Add(_lblTime);
-            panel.Controls.Add(_lblTrack);
-            Controls.Add(_btnStop);
-            Controls.Add(panel);
-            _btnStop.BringToFront();
+            var pnlMain = new Panel
+            {
+                BackColor = SystemColors.Control,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(13, 12, 13, 12),
+                Style = PanelStyle.Content
+            };
+
+            // ── Setup (shown before Start when not startImmediately) ──
+            _setupPanel = new System.Windows.Forms.Panel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(0, 0, 0, 8),
+                Visible = !startImmediately
+            };
+
+            var lblPreset = CreateCaption(_isBatch
+                ? "Separation model for " + filenames.Count + " tracks:"
+                : "Separation model for " + GetTrackDisplayName(filenames[0]) + ":");
+
+            _rbGeneral = CreateRadioButton("General (BS-Roformer: vocals and instrumental)", preset == StemPreset.General);
+            _rbRock = CreateRadioButton("Rock (RiffForge: vocals and instrumental for guitar-driven rock and metal)",
+                preset == StemPreset.Rock);
+            var presetChoices = CreateChoicesPanel(FlowDirection.TopDown);
+            presetChoices.Controls.Add(_rbGeneral);
+            presetChoices.Controls.Add(_rbRock);
+
+            var existingPanel = new System.Windows.Forms.Panel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(0, 8, 0, 0),
+                Visible = !startImmediately && _existingFilenames.Count > 0
+            };
+
+            var allHaveStems = _existingFilenames.Count == filenames.Count;
+            var lblExisting = CreateCaption(allHaveStems
+                ? (_isBatch ? "All " + filenames.Count + " tracks already have stems:" : "This track already has stems:")
+                : _existingFilenames.Count + " of " + filenames.Count + " tracks already have stems:");
+
+            _rbSkipExisting = CreateRadioButton("Skip existing", !allHaveStems);
+            _rbSkipExisting.Enabled = !allHaveStems;
+            var rbReplaceExisting = CreateRadioButton("Replace existing", allHaveStems);
+            var existingChoices = CreateChoicesPanel(FlowDirection.LeftToRight);
+            existingChoices.Controls.Add(_rbSkipExisting);
+            existingChoices.Controls.Add(rbReplaceExisting);
+
+            // docked controls added last sit on top
+            existingPanel.Controls.Add(existingChoices);
+            existingPanel.Controls.Add(lblExisting);
+
+            _setupPanel.Controls.Add(existingPanel);
+            _setupPanel.Controls.Add(presetChoices);
+            _setupPanel.Controls.Add(lblPreset);
+
+            // ── Progress (shown once running) ──
+            _progressHeaderPanel = new System.Windows.Forms.Panel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                Visible = startImmediately
+            };
+
+            _lblTrack = CreateCaption("Starting...");
+            _lblTrack.Height = 44;
+
+            _progressBar = new ProgressBar
+            {
+                Dock = DockStyle.Top,
+                Height = ProgressBarHeight,
+                Min = 0,
+                Max = Math.Max(1, filenames.Count),
+                Value = 0
+            };
+
+            _lblTime = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 32,
+                Padding = new Padding(0, 8, 0, 0),
+                Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0),
+                Style = LabelStyle.Caption
+            };
+
+            _progressHeaderPanel.Controls.Add(_lblTime);
+            _progressHeaderPanel.Controls.Add(_progressBar);
+            _progressHeaderPanel.Controls.Add(_lblTrack);
+            ShowProgressBar(_isBatch);
+
+            // ── Track list (for multi-track batches) ──
+            if (_isBatch)
+            {
+                _lstTracks = new ListView
+                {
+                    Dock = DockStyle.Fill,
+                    Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0),
+                    View = View.Details,
+                    FullRowSelect = true,
+                    GridLines = true,
+                    HeaderStyle = ColumnHeaderStyle.Nonclickable,
+                    HideSelection = false,
+                    MultiSelect = false
+                };
+                _lstTracks.Columns.Add("Track", 420);
+                _lstTracks.Columns.Add("Status", 185);
+                _lstTracks.Columns.Add("Time", 80);
+
+                foreach (var filename in filenames)
+                {
+                    var item = new ListViewItem(GetTrackDisplayName(filename));
+                    item.SubItems.Add(_existingFilenames.Contains(filename) ? "Has stems" : "Pending");
+                    item.SubItems.Add("");
+                    _lstTracks.Items.Add(item);
+                }
+            }
+
+            if (_lstTracks != null) pnlMain.Controls.Add(_lstTracks);
+            pnlMain.Controls.Add(_progressHeaderPanel);
+            pnlMain.Controls.Add(_setupPanel);
+
+            // ── Button strip ──
+            _lblSummary = new Label
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(13, 0, 0, 0),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0),
+                Style = LabelStyle.Caption,
+                Text = startImmediately && _isBatch ? "0 of " + filenames.Count + " completed" : ""
+            };
+
+            _btnSecondary = new Button
+            {
+                Text = "Cancel",
+                Size = new Size(116, 38),
+                Margin = new Padding(5),
+                Visible = !startImmediately
+            };
+            _btnSecondary.Click += (s, e) => { if (!_running) Close(); };
+
+            _btnPrimary = new Button
+            {
+                Text = startImmediately ? "Stop" : "Start",
+                Size = new Size(116, 38),
+                Margin = new Padding(5)
+            };
+            _btnPrimary.Click += async (s, e) => await OnPrimaryButtonClick();
+
+            var flpButtons = new FlowLayoutPanel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                Padding = new Padding(7, 2, 7, 6)
+            };
+            flpButtons.Controls.Add(_btnSecondary);
+            flpButtons.Controls.Add(_btnPrimary);
+
+            var pnlButtons = new Panel
+            {
+                BackColor = SystemColors.Control,
+                Dock = DockStyle.Bottom,
+                Height = 53,
+                Style = PanelStyle.ButtonStrip
+            };
+            pnlButtons.Controls.Add(_lblSummary);
+            pnlButtons.Controls.Add(flpButtons);
+
+            var linLine = new BeveledLine
+            {
+                Dock = DockStyle.Bottom,
+                Height = 2
+            };
+
+            Controls.Add(pnlMain);
+            Controls.Add(linLine);
+            Controls.Add(pnlButtons);
+
+            AcceptButton = startImmediately ? null : _btnPrimary;
+            CancelButton = startImmediately ? null : _btnSecondary;
+
+            ResumeLayout(false);
+            PerformLayout();
+
+            Load += (s, e) =>
+            {
+                if (_isBatch) MinimumSize = new Size(Width * 580 / 740, Height * 360 / 480);
+            };
 
             _timer.Tick += (s, e) => ShowTime();
-            Shown += async (s, e) => await Run();
+            Shown += async (s, e) =>
+            {
+                if (_startImmediately)
+                {
+                    _queuedIndices = Enumerable.Range(0, _allFilenames.Count).ToList();
+                    await Run();
+                }
+            };
+        }
+
+        private static Label CreateCaption(string text)
+        {
+            return new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 27,
+                Padding = new Padding(0, 5, 0, 0),
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0),
+                Style = LabelStyle.Caption,
+                Text = text
+            };
+        }
+
+        private static KryptonRadioButton CreateRadioButton(string text, bool isChecked)
+        {
+            var radioButton = new KryptonRadioButton
+            {
+                AutoSize = true,
+                Margin = new Padding(0, 2, 16, 2),
+                Checked = isChecked
+            };
+            radioButton.Values.Text = text;
+            return radioButton;
+        }
+
+        private static FlowLayoutPanel CreateChoicesPanel(FlowDirection direction)
+        {
+            return new FlowLayoutPanel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = direction,
+                WrapContents = false,
+                Padding = new Padding(12, 0, 0, 0)
+            };
         }
 
         /// <summary>
-        ///     Creates stems for the tracks, after checking the separator is there and asking what to do with tracks
-        ///     that already have stems. Returns when it's finished or stopped.
+        ///     The progress bar counts tracks, so it is only shown when more than one track is queued.
+        /// </summary>
+        private void ShowProgressBar(bool visible)
+        {
+            // measured from the labels and bar, which are already scaled to the screen once the form is shown
+            _progressBar.Visible = visible;
+            _progressHeaderPanel.Height = _lblTrack.Height + _lblTime.Height + (visible ? _progressBar.Height : 0);
+        }
+
+        /// <summary>
+        ///     Opens the setup + progress window for one or more tracks (from Playlist or Library) and returns
+        ///     straight away; the window carries on by itself.
         /// </summary>
         public static void CreateStems(IWin32Window owner, ShufflerApplication application, IEnumerable<string> filenames)
         {
             var tracks = filenames.Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (tracks.Count == 0) return;
+            if (tracks.Count == 0 || IsRunning) return;
 
-            var reason = application.WhyStemsCantBeCreated();
+            // Check basic environment availability (use General as baseline; preset-specific model is checked on Start)
+            var envReason = application.WhyStemsCantBeCreated(StemPreset.General);
+            if (envReason != null && application.WhyStemsCantBeCreated(StemPreset.Rock) != null)
+            {
+                MessageBox.Show(owner, envReason, "Create Stems", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            Open(owner, new FrmCreateStems(application, tracks, application.StemPreset, startImmediately: false));
+        }
+
+        /// <summary>
+        ///     Immediately creates stems for a single track using the given preset (from Edit Shuffler Details),
+        ///     asking only if the track already has stems. Modal: returns when finished or stopped.
+        /// </summary>
+        public static void CreateStemsNow(IWin32Window owner, ShufflerApplication application, string filename, StemPreset preset)
+        {
+            if (string.IsNullOrEmpty(filename) || IsRunning) return;
+
+            var reason = application.WhyStemsCantBeCreated(preset);
             if (reason != null)
             {
                 MessageBox.Show(owner, reason, "Create Stems", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
-            var existing = tracks.Where(application.HasStems).ToList();
-            if (existing.Count > 0)
+            if (application.HasStems(filename))
             {
-                var question = tracks.Count == 1
-                    ? "This track already has stems. Replace them?"
-                    : existing.Count + " of these " + tracks.Count + " tracks already have stems.\n\n" +
-                      "Yes: replace them.\nNo: skip them.";
-                var buttons = tracks.Count == 1 ? MessageBoxButtons.OKCancel : MessageBoxButtons.YesNoCancel;
-                var answer = MessageBox.Show(owner, question, "Create Stems", buttons, MessageBoxIcon.Question);
+                var answer = MessageBox.Show(owner, "This track already has stems. Replace them?", "Create Stems",
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
                 if (answer == DialogResult.Cancel) return;
-                if (answer == DialogResult.No) tracks = tracks.Except(existing, StringComparer.OrdinalIgnoreCase).ToList();
-                if (tracks.Count == 0) return;
             }
 
-            using (var form = new FrmCreateStems(application, tracks))
+            application.StemPreset = preset;
+            using (var form = new FrmCreateStems(application, new List<string> { filename }, preset, startImmediately: true))
             {
                 form.ShowDialog(owner);
             }
         }
 
+        /// <summary>
+        ///     Shows the window without blocking, owned by the main window, so DJing carries on while it works.
+        ///     A window shown this way disposes itself when it closes.
+        /// </summary>
+        private static void Open(IWin32Window owner, FrmCreateStems form)
+        {
+            _openForm = form;
+            form.FormClosed += (s, e) =>
+            {
+                if (_openForm != form) return;
+                _openForm = null;
+                RunningChanged?.Invoke(null, EventArgs.Empty);
+            };
+            RunningChanged?.Invoke(null, EventArgs.Empty);
+
+            var mainForm = System.Windows.Forms.Application.OpenForms.OfType<FrmMain>().FirstOrDefault();
+            form.Show((IWin32Window)mainForm ?? owner);
+        }
+
+        private async System.Threading.Tasks.Task OnPrimaryButtonClick()
+        {
+            if (_finished)
+            {
+                Close();
+                return;
+            }
+
+            if (_running)
+            {
+                Stop();
+                return;
+            }
+
+            // Setup -> Running
+            var preset = _rbRock.Checked ? StemPreset.Rock : StemPreset.General;
+            var reason = _application.WhyStemsCantBeCreated(preset);
+            if (reason != null)
+            {
+                MessageBox.Show(this, reason, "Create Stems", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            _preset = preset;
+            _application.StemPreset = preset;
+
+            var skipExisting = _existingFilenames.Count > 0 && _rbSkipExisting.Checked;
+            _queuedIndices = new List<int>();
+            for (var i = 0; i < _allFilenames.Count; i++)
+            {
+                if (skipExisting && _existingFilenames.Contains(_allFilenames[i]))
+                {
+                    SetRowStatus(i, "Skipped (has stems)", "", SystemColors.GrayText, SystemColors.Window);
+                }
+                else
+                {
+                    SetRowStatus(i, "Pending", "", SystemColors.WindowText, SystemColors.Window);
+                    _queuedIndices.Add(i);
+                }
+            }
+
+            if (_queuedIndices.Count == 0)
+            {
+                Close();
+                return;
+            }
+
+            _setupPanel.Visible = false;
+            _progressHeaderPanel.Visible = true;
+            _btnSecondary.Visible = false;
+            _btnPrimary.Text = "Stop";
+            AcceptButton = null;
+            CancelButton = null;
+
+            _progressBar.Max = Math.Max(1, _queuedIndices.Count);
+            _progressBar.Value = 0;
+            ShowProgressBar(_queuedIndices.Count > 1);
+            _lblSummary.Text = _queuedIndices.Count > 1 ? "0 of " + _queuedIndices.Count + " completed" : "";
+
+            await Run();
+        }
+
+        private string GetTrackDisplayName(string filename)
+        {
+            var track = _application.GetTrackOrLoadNonLibrary(filename);
+            if (track != null && !string.IsNullOrWhiteSpace(track.Description)) return track.Description;
+            return Path.GetFileNameWithoutExtension(filename) ?? filename;
+        }
+
         private async System.Threading.Tasks.Task Run()
         {
+            _running = true;
+            _totalTime.Start();
             _timer.Start();
-            foreach (var filename in _filenames)
-            {
-                if (_cancel.IsCancellationRequested) break;
 
-                var track = _application.GetTrackByFilename(filename);
-                _current = track == null ? filename : track.Description;
-                _lblTrack.Text = (_filenames.Count > 1 ? "Track " + (_done + 1) + " of " + _filenames.Count + ": " : "") + _current;
+            for (var q = 0; q < _queuedIndices.Count; q++)
+            {
+                var rowIndex = _queuedIndices[q];
+                if (_cancel.IsCancellationRequested)
+                {
+                    MarkRemainingCancelled(q);
+                    break;
+                }
+
+                var filename = _allFilenames[rowIndex];
+                _current = GetTrackDisplayName(filename);
+                _lblTrack.Text = (_queuedIndices.Count > 1 ? "Track " + (q + 1) + " of " + _queuedIndices.Count + ": " : "") + _current;
+                SetRowStatus(rowIndex, "Separating...", "", SystemColors.HighlightText, SystemColors.Highlight);
                 _trackTime.Restart();
                 ShowTime();
 
                 try
                 {
-                    await _application.CreateStemsAsync(filename, _cancel.Token);
+                    await _application.CreateStemsAsync(filename, _cancel.Token, _preset);
+                    _succeeded++;
+                    _completedSeconds += _trackTime.Elapsed.TotalSeconds;
+                    SetRowStatus(rowIndex, "Done", FormatDuration((int)_trackTime.Elapsed.TotalSeconds), Color.DarkGreen, SystemColors.Window);
                 }
                 catch (OperationCanceledException)
                 {
+                    SetRowStatus(rowIndex, "Cancelled", FormatDuration((int)_trackTime.Elapsed.TotalSeconds), SystemColors.GrayText, SystemColors.Window);
+                    MarkRemainingCancelled(q + 1);
                     break;
                 }
                 catch (Exception ex)
                 {
                     _failed.Add(_current + ": " + ex.Message);
+                    _completedSeconds += _trackTime.Elapsed.TotalSeconds;
+                    SetRowStatus(rowIndex, "Failed: " + ex.Message, FormatDuration((int)_trackTime.Elapsed.TotalSeconds), Color.DarkRed, SystemColors.Window);
                 }
+
                 _done++;
+                if (_queuedIndices.Count > 1)
+                {
+                    _progressBar.Value = Math.Min(_done, _progressBar.Max);
+                    _lblSummary.Text = _done + " of " + _queuedIndices.Count + " completed" +
+                                       (_failed.Count > 0 ? " (" + _failed.Count + " failed)" : "");
+                }
             }
 
             _timer.Stop();
+            _totalTime.Stop();
+            _running = false;
             _finished = true;
 
-            if (_failed.Count > 0)
+            if (_failed.Count == 0)
+            {
+                Close();
+                return;
+            }
+
+            if (_isBatch)
+            {
+                _progressBar.Value = _progressBar.Max;
+                _lblTrack.Text = "Finished with " + _failed.Count + " failure" + (_failed.Count == 1 ? "" : "s") + ".";
+                _lblTime.Text = "Total time: " + FormatDuration((int)_totalTime.Elapsed.TotalSeconds);
+                _lblSummary.Text = _succeeded + " succeeded, " + _failed.Count + " failed (see status column).";
+                _btnPrimary.Text = "Close";
+                _btnPrimary.Enabled = true;
+            }
+            else
+            {
                 MessageBox.Show(this, "Stems couldn't be created for:\n\n" + string.Join("\n\n", _failed), "Create Stems",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Close();
+            }
+        }
 
-            Close();
+        private void SetRowStatus(int index, string status, string time, Color foreColor, Color backColor)
+        {
+            if (_lstTracks == null || index < 0 || index >= _lstTracks.Items.Count) return;
+            var item = _lstTracks.Items[index];
+            item.SubItems[1].Text = status;
+            item.SubItems[2].Text = time;
+            item.ForeColor = foreColor;
+            item.BackColor = backColor;
+            item.EnsureVisible();
+        }
+
+        private void MarkRemainingCancelled(int startQueueIndex)
+        {
+            if (_lstTracks == null) return;
+            for (var q = startQueueIndex; q < _queuedIndices.Count; q++)
+            {
+                SetRowStatus(_queuedIndices[q], "Cancelled", "", SystemColors.GrayText, SystemColors.Window);
+            }
         }
 
         private void ShowTime()
         {
-            var seconds = (int)_trackTime.Elapsed.TotalSeconds;
-            _lblTime.Text = _cancel.IsCancellationRequested
-                ? "Stopping..."
-                : "Separating the vocals and instrumental... " + seconds / 60 + ":" + (seconds % 60).ToString("00");
+            if (_cancel.IsCancellationRequested)
+            {
+                _lblTime.Text = "Stopping...";
+                return;
+            }
+
+            var trackSeconds = (int)_trackTime.Elapsed.TotalSeconds;
+            if (_queuedIndices.Count <= 1)
+            {
+                _lblTime.Text = "Separating the vocals and instrumental... " + FormatDuration(trackSeconds);
+                return;
+            }
+
+            var totalSeconds = (int)_totalTime.Elapsed.TotalSeconds;
+            var text = "Track: " + FormatDuration(trackSeconds) + "   |   Total: " + FormatDuration(totalSeconds);
+            if (_done > 0)
+            {
+                var avgSeconds = _completedSeconds / _done;
+                var remainingTracks = Math.Max(0, _queuedIndices.Count - _done);
+                var etaSeconds = Math.Max(0, (int)Math.Round(avgSeconds * remainingTracks - trackSeconds));
+                text += "   |   Est. remaining: ~" + FormatDuration(etaSeconds);
+            }
+            _lblTime.Text = text;
+        }
+
+        private static string FormatDuration(int totalSeconds)
+        {
+            if (totalSeconds >= 3600)
+                return (totalSeconds / 3600) + ":" + ((totalSeconds % 3600) / 60).ToString("00") + ":" + (totalSeconds % 60).ToString("00");
+            return (totalSeconds / 60) + ":" + (totalSeconds % 60).ToString("00");
         }
 
         private void Stop()
         {
             _cancel.Cancel();
-            _btnStop.Enabled = false;
+            _btnPrimary.Enabled = false;
             ShowTime();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            // closing the window stops the separation first; the window closes once it has
-            if (!_finished)
+            // closing the window while running stops the separation first; the window closes once it has
+            if (_running && !_finished)
             {
                 e.Cancel = true;
                 Stop();

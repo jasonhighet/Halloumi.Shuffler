@@ -849,6 +849,8 @@ namespace Halloumi.Shuffler.Forms
 
         // ---------- stems (docs/stems.md) ----------
 
+        private ComboBox _cmbStemPreset;
+
         /// <summary>Shows whether the track has stems in the stems library.</summary>
         private void BindStems()
         {
@@ -856,11 +858,49 @@ namespace Halloumi.Shuffler.Forms
             {
                 btnCreateStems.Visible = false;
                 lblStems.Visible = false;
+                if (_cmbStemPreset != null) _cmbStemPreset.Visible = false;
                 return;
             }
 
+            if (_cmbStemPreset == null)
+            {
+                _cmbStemPreset = new ComboBox
+                {
+                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    Width = 175,
+                    Margin = new Padding(4, 14, 7, 8)
+                };
+                _cmbStemPreset.Items.Add("General (BS-Roformer)");
+                _cmbStemPreset.Items.Add("Rock (RiffForge)");
+                _cmbStemPreset.SelectedIndex = Application.StemPreset == StemPreset.Rock ? 1 : 0;
+                _cmbStemPreset.SelectedIndexChanged += (s, e) =>
+                    Application.StemPreset = _cmbStemPreset.SelectedIndex == 1 ? StemPreset.Rock : StemPreset.General;
+
+                flowLayoutPanel1.Controls.Add(_cmbStemPreset);
+                flowLayoutPanel1.Controls.SetChildIndex(_cmbStemPreset,
+                    flowLayoutPanel1.Controls.GetChildIndex(btnCreateStems) + 1);
+
+                // stems may be being created from the playlist or library while this window is open
+                FrmCreateStems.RunningChanged += FrmCreateStems_RunningChanged;
+                FormClosed += (s, e) => FrmCreateStems.RunningChanged -= FrmCreateStems_RunningChanged;
+            }
+            else
+            {
+                _cmbStemPreset.SelectedIndex = Application.StemPreset == StemPreset.Rock ? 1 : 0;
+            }
+
+            // one run at a time
+            btnCreateStems.Enabled = !FrmCreateStems.IsRunning;
+            _cmbStemPreset.Enabled = !FrmCreateStems.IsRunning;
+
             var status = Application.GetStemStatus(Filename);
             lblStems.Text = status.Message;
+        }
+
+        /// <summary>A stems run started or ended: refresh the button and the stems line (it may have just made this track's).</summary>
+        private void FrmCreateStems_RunningChanged(object sender, EventArgs e)
+        {
+            if (!IsDisposed) BindStems();
         }
 
         /// <summary>
@@ -870,7 +910,10 @@ namespace Halloumi.Shuffler.Forms
         private void btnCreateStems_Click(object sender, EventArgs e)
         {
             if (Application == null) return;
-            FrmCreateStems.CreateStems(this, Application, new[] { Filename });
+            var preset = _cmbStemPreset != null && _cmbStemPreset.SelectedIndex == 1
+                ? StemPreset.Rock
+                : StemPreset.General;
+            FrmCreateStems.CreateStemsNow(this, Application, Filename, preset);
             BindStems();
         }
 

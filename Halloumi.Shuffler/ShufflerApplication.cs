@@ -810,42 +810,71 @@ namespace Halloumi.Shuffler
 
         // ── Stems (docs/stems.md) ────────────────────────────────────────────
 
+        /// <summary>
+        ///     Finds a track in the library, or loads its tags/filename without adding it to the library or writing
+        ///     any metadata. Returns null if the file doesn't exist.
+        /// </summary>
+        public Track GetTrackOrLoadNonLibrary(string filename)
+        {
+            if (string.IsNullOrEmpty(filename)) return null;
+            var track = Library.GetTrackByFilename(filename) ?? Library.LoadNonLibraryTrack(filename);
+            if (track != null) return track;
+            if (!File.Exists(filename)) return null;
+            return new Track
+            {
+                Filename = filename,
+                Title = Path.GetFileNameWithoutExtension(filename)
+            };
+        }
+
         /// <summary>Points the stems library at the Stems Folder setting (at start-up and after Settings).</summary>
         public void ApplyStemsFolder() => StemLibrary.Folder = Settings.Default.StemsFolder ?? "";
 
         /// <summary>Whether the track has stems that can be used, and if not, why not.</summary>
         public StemStatus GetStemStatus(string filename)
         {
-            var track = Library.GetTrackByFilename(filename);
-            if (track == null) return new StemStatus { Message = "The track isn't in the library." };
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track == null) return new StemStatus { Message = "The track file wasn't found." };
             return StemLibrary.GetStatus(track.Filename, track.Artist, track.Title);
         }
 
         /// <summary>Where the track's stem is, or would be imported to. Null when no stems folder is set.</summary>
         public string GetStemFile(string filename, StemType type)
         {
-            var track = Library.GetTrackByFilename(filename);
+            var track = GetTrackOrLoadNonLibrary(filename);
             return track == null ? null : StemLibrary.GetStemFile(track.Artist, track.Title, type);
         }
 
         /// <summary>True if the track has any stems in the stems library (usable or not).</summary>
         public bool HasStems(string filename) => GetStemStatus(filename).Found.Count > 0;
 
-        /// <summary>Null if stems can be created on this machine, otherwise why not (no separator, no stems folder).</summary>
-        public string WhyStemsCantBeCreated() => StemSeparator.WhyNotAvailable();
+        /// <summary>Null if stems can be created on this machine for the chosen preset, otherwise why not.</summary>
+        public string WhyStemsCantBeCreated(StemPreset preset = StemPreset.General) => StemSeparator.WhyNotAvailable(preset);
+
+        /// <summary>Gets or saves the last-used stem separation preset.</summary>
+        public StemPreset StemPreset
+        {
+            get => Settings.Default.StemPreset;
+            set
+            {
+                if (Settings.Default.StemPreset == value) return;
+                Settings.Default.StemPreset = value;
+                Settings.Default.Save();
+            }
+        }
 
         /// <summary>
-        ///     Splits the track into vocals and instrumental (BS-Roformer, through TalentScout's separator) and saves
+        ///     Splits the track into vocals and instrumental (through TalentScout's separator) and saves
         ///     them in the stems library, replacing any it has. A minute or two on the GPU. Cancelling stops it and
         ///     saves nothing.
         /// </summary>
-        public Task CreateStemsAsync(string filename, CancellationToken cancel)
+        public Task CreateStemsAsync(string filename, CancellationToken cancel, StemPreset preset = StemPreset.General)
         {
-            var track = Library.GetTrackByFilename(filename);
-            if (track == null) throw new InvalidOperationException("The track isn't in the library.");
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track == null) throw new FileNotFoundException("The track file wasn't found.", filename);
             return Task.Run(() =>
             {
-                StemSeparator.CreateStems(track.Filename, track.Artist, track.Title, cancel);
+                StemSeparator.CreateStems(track.Filename, track.Artist, track.Title, cancel, preset);
                 BassPlayer.ReloadStems(track.Filename); // if the track is loaded, it picks the new stems up
             }, cancel);
         }
@@ -1179,13 +1208,37 @@ namespace Halloumi.Shuffler
 
         public SoundOutput GetRawLoopOutput() => Settings.Default.RawLoopOutput;
 
-        public int GetMixOverviewHeight() => Settings.Default.MixOverviewHeight;
-
-        public void SetMixOverviewHeight(int height)
+        /// <summary>
+        ///     Where the named splitter was last dragged to, in pixels; 0 if it never has been.
+        /// </summary>
+        public int GetSplitterPosition(string name)
         {
-            if (Settings.Default.MixOverviewHeight == height) return;
-            Settings.Default.MixOverviewHeight = height;
+            return ParseSplitterPositions().TryGetValue(name, out var position) ? position : 0;
+        }
+
+        /// <summary>
+        ///     Remembers where the named splitter was dragged to (see Controls/SplitterMemory.cs).
+        /// </summary>
+        public void SetSplitterPosition(string name, int position)
+        {
+            var positions = ParseSplitterPositions();
+            if (positions.TryGetValue(name, out var current) && current == position) return;
+
+            positions[name] = position;
+            Settings.Default.SplitterPositions = string.Join(";", positions.Select(x => x.Key + "=" + x.Value));
             Settings.Default.Save();
+        }
+
+        private static Dictionary<string, int> ParseSplitterPositions()
+        {
+            var positions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in (Settings.Default.SplitterPositions ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = entry.Split('=');
+                if (parts.Length == 2 && int.TryParse(parts[1], out var position))
+                    positions[parts[0].Trim()] = position;
+            }
+            return positions;
         }
     }
 

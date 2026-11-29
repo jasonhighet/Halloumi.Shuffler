@@ -130,6 +130,7 @@ The engine `Track` extends `AudioStream` and holds BASS channel handles. The lib
 - **Events not polling** — UI controls subscribe to `BassPlayer` events (`OnTrackChange`, `OnEndFadeIn`, `OnTrackQueued`, `OnVolumeChanged`, etc.)
 - **BASS sync callbacks** — automation triggers use `BASS_ChannelSetSync` for sample-accurate position callbacks, not timers
 - **Safe saves** — write files with `SafeFile.ToXmlFile` / `SafeFile.WriteAllText` (`Halloumi.BassEngine/Helpers/SafeFile.cs`), not `SerializationHelper.ToXmlFile`. They write a temporary file and swap it in, so a crash mid-save leaves the old file intact instead of an empty one.
+- **Remembered dividers** — to remember where a splitter is dragged to, call `SplitterMemory.Remember(application, splitter, "View.Name", defaultFraction)` (`Halloumi.Shuffler/Controls/SplitterMemory.cs`). Don't set `SplitterDistance` once at start-up: the views are laid out at design size first, so the splitter stretches it as the window opens.
 - **One value-picker dialog** — renaming an artist, album or genre, choosing a title and choosing source audio all use `FrmChooseValue`. The caller sets the title, list and starting value, and passes an `Apply` action.
 
 ## Data files (runtime, not in repo)

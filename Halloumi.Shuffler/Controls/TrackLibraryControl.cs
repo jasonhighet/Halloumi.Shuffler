@@ -65,6 +65,7 @@ namespace Halloumi.Shuffler.Controls
             mnuCreateStems.Click += (s, e) =>
                 FrmCreateStems.CreateStems(FindForm(), ShufflerApplication, GetSelectedTracks().Select(t => t.Filename));
             mnuTrack.Items.Insert(mnuTrack.Items.IndexOf(mnuRemoveShufflerDetails) + 1, mnuCreateStems);
+            mnuTrack.Opening += (s, e) => mnuCreateStems.Enabled = !FrmCreateStems.IsRunning; // one run at a time
 
             mnuRenameGenre.Click += mnuRenameGenre_Click;
             mnuUpdateGenre.Click += mnuUpdateGenre_Click;
@@ -847,9 +848,11 @@ namespace Halloumi.Shuffler.Controls
         {
             var tracks = new List<Track>();
 
-            for (var i = 0; i < grdTracks.SelectedRows.Count; i++)
+            foreach (var index in grdTracks.SelectedRows.Cast<DataGridViewRow>()
+                .Select(r => r.Index)
+                .OrderBy(i => i))
             {
-                var track = GetTrackByIndex(grdTracks.SelectedRows[i].Index);
+                var track = GetTrackByIndex(index);
                 if (track != null) tracks.Add(track);
             }
 
@@ -1218,8 +1221,12 @@ namespace Halloumi.Shuffler.Controls
         /// </summary>
         public void LoadUiSettings()
         {
-            splLeftRight.SplitterDistance = Width / 5 * 2;
-            splLeftMiddle.SplitterDistance = Width / 5 * 1;
+            // the Genre / Artist / Album columns, the browsers' height and the Mixable Tracks panel are dragged to
+            // suit the screen, and remembered. Until then: columns at 1/5, 1/5, 3/5 of the width.
+            SplitterMemory.Remember(ShufflerApplication, splLeftRight, "Library.Columns", 0.4);
+            SplitterMemory.Remember(ShufflerApplication, splLeftMiddle, "Library.GenreArtist", 0.5);
+            SplitterMemory.Remember(ShufflerApplication, splLibrary, "Library.Browsers", 0.42);
+            SplitterMemory.Remember(ShufflerApplication, splLibraryMixable, "Library.MixableTracks", 0.77);
 
             try
             {

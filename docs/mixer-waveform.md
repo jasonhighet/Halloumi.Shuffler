@@ -33,7 +33,7 @@ A waveform strip on the **Mixer** view. It shows the current track, with the end
 - **Shading.** The fade-in and fade-out sections are shaded in different colours. The pre-fade-in gets a lighter shade.
 - **Playhead.** The part of each playing track already played is dimmed, and a line marks the position. The next track gets a playhead once it starts (its pre-fade-in).
 - **Labels.** Each track's label starts where the track starts. The top row also shows the time until the mix starts.
-- **Height.** The strip sits in the top half of a splitter. Dragging the splitter sets its height, which is saved as `MixOverviewHeight` in the settings. Until it is first dragged, the strip takes a quarter of the view.
+- **Height.** The strip sits in the top half of a splitter. Dragging the splitter sets its height, which is remembered as `Mixer.Waveform` in the `SplitterPositions` setting. Until it is first dragged, the strip takes a quarter of the view. The Samples divider below it works the same way (`Mixer.Samples`, half the width until dragged). Both use `Controls/SplitterMemory.cs`, which puts the saved position back whenever the view changes size. (The height used to be applied once while the view still had its design size, and the splitter then stretched it as the window opened full size, so the strip came up much taller than it was dragged to.)
 - **Hiding.** **View > Mixer Waveform** shows or hides the strip (saved as `MixOverviewHidden`). While hidden it stops polling the engine.
 
 ### Which tracks are shown

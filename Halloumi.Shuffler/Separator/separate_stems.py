@@ -4,7 +4,7 @@ Splits one track into vocals and instrumental with BS-Roformer, the vocal model 
 audio-separator package. Shuffler runs it with the Python of TalentScout's separator environment
 (%LOCALAPPDATA%\\TalentScout\\separator, made by TalentScout's tools\\setup-separator.ps1):
 
-  python -I -u separate_stems.py --input track.wav --vocals v.wav --instrumental i.wav --models <dir> [--bin <dir>]
+  python -I -u separate_stems.py --input track.wav --vocals v.wav --instrumental i.wav --models <dir> [--bin <dir>] [--preset general|rock]
 
 The input is the track as Shuffler plays it (decoded by BASS, 32-bit float WAV), so the stems line up with it from
 the first sample. Both outputs are written as 32-bit float WAVs at the input's sample rate and length, and scaled so
@@ -20,7 +20,11 @@ import tempfile
 import time
 import traceback
 
-MODEL_FILE = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+PRESETS = {
+    "general": dict(file="model_bs_roformer_ep_317_sdr_12.9755.ckpt"),
+    "rock": dict(file="mbr_inst_rifforge_meskvlla33.ckpt", yaml="mbr_inst_rifforge_meskvlla33_config.yaml",
+                 name="RiffForge"),
+}
 MODEL_RATE = 44100
 
 # as TalentScout: half precision (identical to -130 dB, faster); overlap 4, the model's own (2 was about twice as
@@ -32,6 +36,23 @@ ROFORMER_PARAMS = dict(
 )
 
 log = logging.getLogger("separate_stems")
+
+
+def register_custom(separator, model_dir, spec):
+    """audio-separator only loads models in its built-in list; a custom MDXC/Roformer model is described by its
+    own YAML (copied from UVR's mdx_c_configs), so tell it where both files are instead of looking it up."""
+    for name in (spec["file"], spec["yaml"]):
+        if not os.path.exists(os.path.join(model_dir, name)):
+            raise FileNotFoundError("%s is missing from %s - run tools\\setup-separator.ps1" % (name, model_dir))
+
+    lookup = separator.download_model_files
+
+    def download_model_files(model_filename):
+        if model_filename == spec["file"]:
+            return model_filename, "MDXC", spec["name"], os.path.join(model_dir, model_filename), spec["yaml"]
+        return lookup(model_filename)
+
+    separator.download_model_files = download_model_files
 
 
 def resample(data, from_rate, to_rate):
@@ -57,6 +78,7 @@ def main():
     parser.add_argument("--instrumental", required=True)
     parser.add_argument("--models", required=True, help="folder holding the model files")
     parser.add_argument("--bin", help="folder to add to PATH (holds ffmpeg.exe)")
+    parser.add_argument("--preset", choices=sorted(PRESETS), default="general", help="separation model preset")
     args = parser.parse_args()
 
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -74,11 +96,14 @@ def main():
         frames = len(mix)
         log.info("input: %d frames at %d Hz, %d channels", frames, rate, mix.shape[1])
 
+        spec = PRESETS[args.preset]
         separator = Separator(output_dir=work_dir, model_file_dir=args.models, use_soundfile=True,
                               normalization_threshold=1.0, sample_rate=MODEL_RATE, log_level=logging.WARNING,
                               **ROFORMER_PARAMS)
-        separator.load_model(MODEL_FILE)
-        log.info("model loaded in %.1fs", time.perf_counter() - started)
+        if "yaml" in spec:
+            register_custom(separator, args.models, spec)
+        separator.load_model(spec["file"])
+        log.info("model %s (%s) loaded in %.1fs", args.preset, spec["file"], time.perf_counter() - started)
 
         files = separator.separate(args.input)
         stems = {}

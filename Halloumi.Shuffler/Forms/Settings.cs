@@ -2,6 +2,7 @@
 using System.IO;
 using Halloumi.Common.Helpers;
 using Halloumi.Shuffler.AudioEngine.Channels;
+using Halloumi.Shuffler.AudioEngine.Stems;
 using Halloumi.Shuffler.AudioLibrary;
 
 namespace Halloumi.Shuffler.Forms
@@ -15,14 +16,14 @@ namespace Halloumi.Shuffler.Forms
             LibraryFolder = "";
             LoopLibraryFolder = "";
             StemsFolder = "";
+            StemPreset = StemPreset.General;
             OutputBufferMilliseconds = 200;
             ShufflerFolder = "";
             WaPluginsFolder = "";
             VstPluginsFolder = "";
             WaPlugin = "";
-            LeftRightSplit = 0;
             FormStateSettings = "";
-            TrackSplit = 0;
+            SplitterPositions = "";
             MinimizeToTray = true;
             LimitSongLength = true;
             ExportPlaylistFolder = "";
@@ -89,6 +90,9 @@ namespace Halloumi.Shuffler.Forms
         /// </summary>
         public string StemsFolder { get; set; }
 
+        /// <summary>Last-used stem separation model preset (General = BS-Roformer, Rock = RiffForge).</summary>
+        public StemPreset StemPreset { get; set; }
+
         /// <summary>
         ///     How much audio is queued ahead of the speakers (ms). Lower: pause, stems and sends respond sooner, but a
         ///     busy machine can crackle. Takes effect when Shuffler restarts.
@@ -131,11 +135,14 @@ namespace Halloumi.Shuffler.Forms
 
         public string TrackFxvstPlugin2Parameters { get; set; }
 
-        public int LeftRightSplit { get; set; }
-
         public string FormStateSettings { get; set; }
 
-        public int TrackSplit { get; set; }
+        /// <summary>
+        ///     Where each remembered splitter was last dragged to, in pixels, as "Name=position;Name=position"
+        ///     (e.g. "Mixer.Waveform=420;Library.Columns=860"). See Controls/SplitterMemory.cs. A splitter that
+        ///     isn't listed sits at its default.
+        /// </summary>
+        public string SplitterPositions { get; set; }
 
         public bool MinimizeToTray { get; set; }
 
@@ -194,11 +201,6 @@ namespace Halloumi.Shuffler.Forms
         public bool EnableSampleAutomation { get; set; }
 
         public bool VisualsShown { get; set; }
-
-        /// <summary>
-        ///     Height of the Mixer view's waveform strip in pixels; 0 until the splitter is first moved.
-        /// </summary>
-        public int MixOverviewHeight { get; set; }
 
         /// <summary>
         ///     True when the Mixer view's waveform strip is hidden (View > Mixer Waveform).

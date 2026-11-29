@@ -55,6 +55,7 @@ namespace Halloumi.Shuffler.Controls
             mnuCreateStems.Click += (s, e) =>
                 FrmCreateStems.CreateStems(FindForm(), ShufflerApplication, GetSelectedTracks().Select(t => t.Filename));
             mnuTrack.Items.Insert(mnuTrack.Items.IndexOf(mnuRemoveShufflerDetails) + 1, mnuCreateStems);
+            mnuTrack.Opening += (s, e) => mnuCreateStems.Enabled = !FrmCreateStems.IsRunning; // one run at a time
             mnuTrack.Opening += mnuTrack_Opening;
 
             btnClear.Click += btnClear_Click;
@@ -362,6 +363,9 @@ namespace Halloumi.Shuffler.Controls
 
             mixableTracks.PlaylistControl = this;
             mixableTracks.Initialize(ShufflerApplication, trackLibraryControl);
+
+            // the Mixable Tracks panel's height is dragged to suit the screen, and remembered
+            SplitterMemory.Remember(ShufflerApplication, splTopBottom, "Playlist.MixableTracks", 0.72);
 
             ShufflerApplication.OnTrackChanged += Application_OnTrackChanged;
             ShufflerApplication.OnFadeEnded += Application_OnFadeEnded;
