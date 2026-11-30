@@ -101,9 +101,16 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         /// <summary>
         ///     Sets how far the outgoing track has been faded by hand (0 = not at all, 100 = fully).
+        ///     Only in manual mix mode: otherwise the automatic fade owns the outgoing track's volume, and setting it
+        ///     here would stop that fade (the Mixer view resets the fader on every track change). Likewise while this
+        ///     transition uses a cut, quick fade, echo-out or power-down chosen in manual mode: that effect owns the
+        ///     volume, and the fader only works on a hand-faded (Default) transition.
         /// </summary>
         public void SetVolume(decimal value)
         {
+            if (!IsOn) return;
+            if (FadeTypeIn != ExtendedFadeType.Default) return;
+
             value = 100M - value;
 
             var track = PreviousTrack;

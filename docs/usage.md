@@ -7,7 +7,7 @@ This document describes the real-world usage patterns and goals behind the Hallo
 | Mode | What | Machine |
 |---|---|---|
 | **Getting tracks ready** | Phases 1–3 below: library, fade points, mix ratings. Also creating stems, and recording mixes at home (Phase 5, home session). | Home PC, with a GPU |
-| **Live DJing** | Phase 5, live performance: manual mixing, samples, FX sends, stems (Full / Instrumental, vocal throws). Often played from a **MIDI controller**, so live controls should be mappable to MIDI. | A separate laptop, **no GPU** |
+| **Live DJing** | Phase 5, live performance: manual mixing, samples, FX sends, stems (dub channels: drop vocals, drums, bass, other in and out; throws, pushes, reverb sends). Often played from a **MIDI controller**, so live controls should be mappable to MIDI. | A separate laptop, **no GPU** |
 | **BBQ mode** | Phase 4: unattended playback, plays saved mixes automatically. | Either |
 
 What this means for features:
@@ -86,7 +86,7 @@ Used for live performance or personal recording sessions.
 - **Manual crossfade control** — the DJ drives the crossfade slider by hand
 - **Sample launch** — buttons trigger pre-loaded samples mid-mix
 - **FX sends** — delay effects can be triggered manually
-- **Stems (dub mode)** — for tracks with stems: switch between the full track and its instrumental, and throw the vocals to their own delay (Vocal FX). Works from the start of the current track's fade-in until its fade-out. Stems are created at home (Create Stems) and copied to the live laptop. See [stems.md](stems.md)
+- **Stems (dub mode)** — for tracks with stems: four dub channels (vocals, drums, bass, other; or vocals and music for tracks with only two stems), each dropped in and out, with vocal and other throws and a drum push to the dub delay, and reverb sends. Works from the start of the current track's fade-in until its fade-out. Stems are created at home (Create Stems) and copied to the live laptop. See [stems.md](stems.md)
 - **Record mode** — after performing a mix, the DJ presses a button to save the recorded crossfade curve, sample triggers, and FX timings to the track's XML file
 - On subsequent passive playbacks, the saved performance is replayed automatically
 

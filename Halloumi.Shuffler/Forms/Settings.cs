@@ -57,6 +57,13 @@ namespace Halloumi.Shuffler.Forms
             VocalSendVstPlugin = "";
             VocalSendVstPluginParameters = "";
             VocalSendDelayNotes = 0.25M;
+            DubReverbVstPlugin = "";
+            DubReverbVstPluginParameters = "";
+            DubReverbVocals = 0;
+            DubReverbDrums = 0;
+            DubReverbOther = 0;
+            DubDelayFeedback = -1;
+            DubReverbGain = 0;
             SamplerOutput = SoundOutput.Speakers;
             TrackOutput = SoundOutput.Speakers;
             MonitorVolume = 5;
@@ -93,6 +100,9 @@ namespace Halloumi.Shuffler.Forms
 
         /// <summary>Last-used stem separation model preset (General = BS-Roformer, Rock = RiffForge).</summary>
         public StemPreset StemPreset { get; set; }
+
+        /// <summary>Create Stems last split the stems into drums, bass and other too.</summary>
+        public bool SplitStems { get; set; }
 
         /// <summary>
         ///     How much audio is queued ahead of the speakers (ms). Lower: pause, stems and sends respond sooner, but a
@@ -176,13 +186,33 @@ namespace Halloumi.Shuffler.Forms
 
         public decimal TrackFxDelayNotes { get; set; }
 
-        /// <summary>The vocal send's VST plug-in (docs/stems.md).</summary>
+        /// <summary>The dub delay's VST plug-in (docs/stems.md). Named for the vocal send it was before.</summary>
         public string VocalSendVstPlugin { get; set; }
 
         public string VocalSendVstPluginParameters { get; set; }
 
-        /// <summary>The vocal send's delay length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
+        /// <summary>The dub delay's length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
         public decimal VocalSendDelayNotes { get; set; }
+
+        /// <summary>The dub reverb's VST plug-in (docs/stems.md).</summary>
+        public string DubReverbVstPlugin { get; set; }
+
+        public string DubReverbVstPluginParameters { get; set; }
+
+        /// <summary>The vocals' reverb send level, 0 to 100.</summary>
+        public int DubReverbVocals { get; set; }
+
+        /// <summary>The drums' reverb send level, 0 to 100.</summary>
+        public int DubReverbDrums { get; set; }
+
+        /// <summary>The other stem's reverb send level, 0 to 100.</summary>
+        public int DubReverbOther { get; set; }
+
+        /// <summary>The dub delay's feedback, 0 to 100 across its plug-in's feedback knob; -1: the plug-in's own setting.</summary>
+        public int DubDelayFeedback { get; set; }
+
+        /// <summary>The dub reverb's boost in dB, after its plug-in (Plugin Settings), 0 to 24.</summary>
+        public int DubReverbGain { get; set; }
 
         public SoundOutput SamplerOutput { get; set; }
 

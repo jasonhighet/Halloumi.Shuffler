@@ -18,8 +18,13 @@ They are loaded by `ShufflerApplication.LoadSettings()` and saved by `ShufflerAp
 | `LoopLibraryFolder` | Folder containing `.wav` loop files for the loop library |
 | `StemsFolder` | The stems library: `<Artist>\<Title> [Vocals].flac` etc. Empty means no stems. See [stems.md](stems.md) |
 | `OutputBufferMilliseconds` | How much audio is queued ahead of the speakers (`BASS_CONFIG_BUFFER`), 50–1000 ms, default 200. Everything (pause, stems, sends, samples, MIDI) is heard this long after it happens. Lower responds sooner but can crackle on a busy machine; check with Help > Audio Diagnostics. Set per machine on the Settings screen (**Output Buffer (ms)**); takes effect when Shuffler restarts |
-| `VocalSendVstPlugin` / `VocalSendVstPluginParameters` | The vocal send's VST plug-in and its settings (Plugin Settings). See [stems.md](stems.md) |
-| `VocalSendDelayNotes` | The vocal send's delay length in notes (0.25 = 1/4; 0 = bypassed), set on the Stems strip |
+| `VocalSendVstPlugin` / `VocalSendVstPluginParameters` | The dub delay's VST plug-in and its settings (Plugin Settings). Named for the vocal send it was before the dub channels. See [stems.md](stems.md) |
+| `VocalSendDelayNotes` | The dub delay's length in notes (0.25 = 1/4; 0 = bypassed), set on the Stems strip |
+| `DubReverbVstPlugin` / `DubReverbVstPluginParameters` | The dub reverb's VST plug-in and its settings (Plugin Settings) |
+| `DubReverbVocals` / `DubReverbDrums` / `DubReverbOther` | The reverb send levels on the Stems strip, 0–100. They belong to the desk: they carry on from track to track |
+| `DubReverbGain` | The dub reverb's boost in dB after its plug-in, 0–24 (Plugin Settings, beside **Dub Reverb VST Effect**). A reverb at 100% wet is much quieter than the dry track |
+| `DubDelayFeedback` | The dub delay's feedback on the Stems strip, 0–100 across its plug-in's feedback knob; -1 (the default) leaves the plug-in's own setting |
+| `SplitStems` | Create Stems last split the stems into drums, bass and other too |
 | `ExportPlaylistFolder` | Default destination when exporting playlists |
 | `ExportStemsFolder` | The folder stems were last exported to as WAVs (Export Stems) |
 | `KeyFinderFolder` | Path to the external key-detection tool |

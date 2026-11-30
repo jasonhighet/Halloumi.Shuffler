@@ -43,8 +43,11 @@
             this.cmbTrackFXVSTPlugins = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
             this.btnTrackFXVSTPluginConfig = new Halloumi.Common.Windows.Controls.Button();
             this.lblVocalSend = new Halloumi.Common.Windows.Controls.Label();
+            this.lblDubReverb = new Halloumi.Common.Windows.Controls.Label();
             this.cmbVocalSendVSTPlugins = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
+            this.cmbDubReverbVSTPlugins = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
             this.btnVocalSendVSTPluginConfig = new Halloumi.Common.Windows.Controls.Button();
+            this.btnDubReverbVSTPluginConfig = new Halloumi.Common.Windows.Controls.Button();
             this.cmbSamplerVSTPlugins = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
             this.label2 = new Halloumi.Common.Windows.Controls.Label();
             this.label1 = new Halloumi.Common.Windows.Controls.Label();
@@ -69,6 +72,7 @@
             ((System.ComponentModel.ISupportInitialize)(this.cmbMainMixerPlugins2)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbTrackFXVSTPlugins2)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbVocalSendVSTPlugins)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbDubReverbVSTPlugins)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbTrackFXVSTPlugins)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbSamplerVSTPlugins)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbWAPlugins)).BeginInit();
@@ -158,21 +162,25 @@
             this.tblMain.Controls.Add(this.lblVocalSend, 0, 8);
             this.tblMain.Controls.Add(this.cmbVocalSendVSTPlugins, 1, 8);
             this.tblMain.Controls.Add(this.btnVocalSendVSTPluginConfig, 2, 8);
+            this.tblMain.Controls.Add(this.lblDubReverb, 0, 9);
+            this.tblMain.Controls.Add(this.cmbDubReverbVSTPlugins, 1, 9);
+            this.tblMain.Controls.Add(this.btnDubReverbVSTPluginConfig, 2, 9);
             this.tblMain.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tblMain.Location = new System.Drawing.Point(13, 12);
             this.tblMain.Margin = new System.Windows.Forms.Padding(4);
             this.tblMain.Name = "tblMain";
-            this.tblMain.RowCount = 9;
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1111F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.1112F));
-            this.tblMain.Size = new System.Drawing.Size(676, 405);
+            this.tblMain.RowCount = 10;
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            this.tblMain.Size = new System.Drawing.Size(676, 450);
             this.tblMain.TabIndex = 8;
             // 
             // label7
@@ -516,7 +524,7 @@
             this.lblVocalSend.Size = new System.Drawing.Size(197, 33);
             this.lblVocalSend.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
             this.lblVocalSend.TabIndex = 40;
-            this.lblVocalSend.Text = "Vocal Send VST Effect:";
+            this.lblVocalSend.Text = "Dub Delay VST Effect:";
             //
             // cmbVocalSendVSTPlugins
             //
@@ -540,6 +548,43 @@
             this.btnVocalSendVSTPluginConfig.TabIndex = 42;
             this.btnVocalSendVSTPluginConfig.Text = "Config";
             this.btnVocalSendVSTPluginConfig.Click += new System.EventHandler(this.btnVocalSendVSTPluginConfig_Click);
+            // 
+            // lblDubReverb
+            //
+            this.lblDubReverb.Dock = System.Windows.Forms.DockStyle.Top;
+            this.lblDubReverb.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblDubReverb.ForeColor = System.Drawing.Color.White;
+            this.lblDubReverb.Location = new System.Drawing.Point(4, 405);
+            this.lblDubReverb.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.lblDubReverb.Name = "lblDubReverb";
+            this.lblDubReverb.Padding = new System.Windows.Forms.Padding(0, 6, 0, 0);
+            this.lblDubReverb.Size = new System.Drawing.Size(197, 33);
+            this.lblDubReverb.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
+            this.lblDubReverb.TabIndex = 43;
+            this.lblDubReverb.Text = "Dub Reverb VST Effect:";
+            //
+            // cmbDubReverbVSTPlugins
+            //
+            this.cmbDubReverbVSTPlugins.Dock = System.Windows.Forms.DockStyle.Top;
+            this.cmbDubReverbVSTPlugins.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbDubReverbVSTPlugins.DropDownWidth = 257;
+            this.cmbDubReverbVSTPlugins.Location = new System.Drawing.Point(209, 409);
+            this.cmbDubReverbVSTPlugins.Margin = new System.Windows.Forms.Padding(4);
+            this.cmbDubReverbVSTPlugins.Name = "cmbDubReverbVSTPlugins";
+            this.cmbDubReverbVSTPlugins.Size = new System.Drawing.Size(360, 25);
+            this.cmbDubReverbVSTPlugins.TabIndex = 44;
+            this.cmbDubReverbVSTPlugins.SelectedIndexChanged += new System.EventHandler(this.cmbDubReverbVSTPlugins_SelectedIndexChanged);
+            //
+            // btnDubReverbVSTPluginConfig
+            //
+            this.btnDubReverbVSTPluginConfig.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.btnDubReverbVSTPluginConfig.Location = new System.Drawing.Point(578, 411);
+            this.btnDubReverbVSTPluginConfig.Margin = new System.Windows.Forms.Padding(5, 6, 5, 6);
+            this.btnDubReverbVSTPluginConfig.Name = "btnDubReverbVSTPluginConfig";
+            this.btnDubReverbVSTPluginConfig.Size = new System.Drawing.Size(73, 31);
+            this.btnDubReverbVSTPluginConfig.TabIndex = 45;
+            this.btnDubReverbVSTPluginConfig.Text = "Config";
+            this.btnDubReverbVSTPluginConfig.Click += new System.EventHandler(this.btnDubReverbVSTPluginConfig_Click);
             //
             // FrmPlugin
             // 
@@ -547,7 +592,7 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.CancelButton = this.btnOK;
-            this.ClientSize = new System.Drawing.Size(702, 482);
+            this.ClientSize = new System.Drawing.Size(702, 527);
             this.Controls.Add(this.linLine);
             this.Controls.Add(this.pnlMain);
             this.Controls.Add(this.pnlButtons);
@@ -565,6 +610,7 @@
             ((System.ComponentModel.ISupportInitialize)(this.cmbMainMixerPlugins2)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbTrackFXVSTPlugins2)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbVocalSendVSTPlugins)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbDubReverbVSTPlugins)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbTrackFXVSTPlugins)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbSamplerVSTPlugins)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbWAPlugins)).EndInit();
@@ -606,8 +652,11 @@
         private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbTrackFXVSTPlugins2;
         private Halloumi.Common.Windows.Controls.Button btnTrackFXVSTPluginConfig2;
         private Halloumi.Common.Windows.Controls.Label lblVocalSend;
+        private Halloumi.Common.Windows.Controls.Label lblDubReverb;
         private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbVocalSendVSTPlugins;
+        private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbDubReverbVSTPlugins;
         private Halloumi.Common.Windows.Controls.Button btnVocalSendVSTPluginConfig;
+        private Halloumi.Common.Windows.Controls.Button btnDubReverbVSTPluginConfig;
         private Halloumi.Common.Windows.Controls.Label label7;
         private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbMainMixerPlugins2;
         private Halloumi.Common.Windows.Controls.Button btnMainMixerPluginConfig2;

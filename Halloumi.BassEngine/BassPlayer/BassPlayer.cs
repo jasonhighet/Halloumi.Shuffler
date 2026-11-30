@@ -156,8 +156,8 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public event EventHandler OnTrackSamplesChanged;
 
         /// <summary>
-        ///     Raised when the current track's stem mode changes, or a track change resets it (on a worker thread
-        ///     then). The sender is the current track.
+        ///     Raised when the current track's dub channels or sends change, or a track change resets them (on a
+        ///     worker thread then). The sender is the current track.
         /// </summary>
         public event EventHandler OnStemsChanged
         {
@@ -207,32 +207,52 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         /// <summary>True while the current track has stems and hasn't reached its fade-out (its fade-in included).</summary>
         public bool CanSwitchStems => _stems.CanSwitch;
 
-        public Stems.StemMode StemMode => _stems.Mode;
+        /// <summary>The current track's dub channels and what each is doing. Empty without stems.</summary>
+        public List<Stems.StemChannelState> GetStemChannels() => _stems.GetChannels();
 
-        /// <summary>Switches the current track between Full and Instrumental. Returns whether it was set.</summary>
-        public bool SetStemMode(Stems.StemMode mode) => _stems.SetMode(mode);
+        /// <summary>Drops one of the current track's dub channels out, or brings it back. Returns whether it was set.</summary>
+        public bool SetStemChannelOn(Stems.StemType channel, bool on) => _stems.SetChannelOn(channel, on);
 
-        /// <summary>Opens a track's stems again after they were imported (if its audio is loaded).</summary>
+        /// <summary>A dub channel's send pressed: it goes to the dub delay. Returns whether it started.</summary>
+        public bool StartStemSend(Stems.StemType channel) => _stems.StartSend(channel);
+
+        /// <summary>A dub channel's send let go: the send closes (a throw then drops the channel out).</summary>
+        public void EndStemSend(Stems.StemType channel) => _stems.EndSend(channel);
+
+        /// <summary>A dub channel's reverb send level, 0 to 1 (the desk's: it carries on to the next track).</summary>
+        public float GetStemReverbLevel(Stems.StemType channel) => _stems.GetReverbLevel(channel);
+
+        public void SetStemReverbLevel(Stems.StemType channel, float level) => _stems.SetReverbLevel(channel, level);
+
+        /// <summary>Opens a track's stems again after they were created (if its audio is loaded).</summary>
         public void ReloadStems(string filename) => _stems.Reload(filename);
 
-        /// <summary>True while a vocal throw is held on the current track.</summary>
-        public bool IsVocalThrowing => _stems.IsThrowing;
+        /// <summary>The dub delay's length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
+        public decimal DubDelayNotes
+        {
+            get { return _stems.DelayNotes; }
+            set { _stems.DelayNotes = value; }
+        }
+
+        /// <summary>The dub delay's feedback, 0 to 1 across its plug-in's feedback knob (null: none known).</summary>
+        public float? DubDelayFeedback
+        {
+            get { return _stems.DelayFeedback; }
+            set { _stems.DelayFeedback = value; }
+        }
 
         /// <summary>
-        ///     Vocal FX pressed: the current track plays Full and its vocals go to the vocal send. Returns whether it
-        ///     started (not during fades, or without stems).
+        ///     A boost (dB) on the dub reverb's output, after its plug-in: a per-slot setting in Plugin Settings,
+        ///     because a reverb at 100% wet is much quieter than the dry track.
         /// </summary>
-        public bool StartVocalThrow() => _stems.StartVocalThrow();
-
-        /// <summary>Vocal FX let go: the send closes (the echoes ring out) and the track goes to Instrumental.</summary>
-        public void EndVocalThrow() => _stems.EndVocalThrow();
-
-        /// <summary>The vocal send's delay length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
-        public decimal VocalSendDelayNotes
+        public float DubReverbGain
         {
-            get { return _stems.VocalSendDelayNotes; }
-            set { _stems.VocalSendDelayNotes = value; }
+            get { return _desk.DubReverbMixer.Gain; }
+            set { _desk.DubReverbMixer.Gain = value; }
         }
+
+        /// <summary>Whether the dub delay's plug-in has a feedback Shuffler can move.</summary>
+        public bool DubDelayHasFeedback => _stems.HasDelayFeedback;
 
         // ---------- playback ----------
 
@@ -422,19 +442,22 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public VstPlugin TrackVstPlugin => GetVstPlugin(PluginChannel.Tracks, 0);
         public VstPlugin TrackSendFxVstPlugin => GetVstPlugin(PluginChannel.TrackSendFx, 0);
         public VstPlugin TrackSendFxVstPlugin2 => GetVstPlugin(PluginChannel.TrackSendFx, 1);
-        public VstPlugin VocalSendVstPlugin => GetVstPlugin(PluginChannel.VocalSend, 0);
+        public VstPlugin DubDelayVstPlugin => GetVstPlugin(PluginChannel.DubDelay, 0);
+        public VstPlugin DubReverbVstPlugin => GetVstPlugin(PluginChannel.DubReverb, 0);
 
         public VstPlugin LoadMainVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Main, location, index);
         public VstPlugin LoadSamplerVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Sampler, location, index);
         public VstPlugin LoadTracksVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Tracks, location, index);
         public VstPlugin LoadTrackSendFxvstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.TrackSendFx, location, index);
-        public VstPlugin LoadVocalSendVstPlugin(string location) => LoadVstPlugin(PluginChannel.VocalSend, location, 0);
+        public VstPlugin LoadDubDelayVstPlugin(string location) => LoadVstPlugin(PluginChannel.DubDelay, location, 0);
+        public VstPlugin LoadDubReverbVstPlugin(string location) => LoadVstPlugin(PluginChannel.DubReverb, location, 0);
 
         public void ClearMainVstPlugin(int index) => ClearVstPlugin(PluginChannel.Main, index);
         public void ClearSamplerVstPlugin(int index) => ClearVstPlugin(PluginChannel.Sampler, index);
         public void ClearTracksVstPlugin(int index) => ClearVstPlugin(PluginChannel.Tracks, index);
         public void ClearTrackSendFxvstPlugin(int index) => ClearVstPlugin(PluginChannel.TrackSendFx, index);
-        public void ClearVocalSendVstPlugin() => ClearVstPlugin(PluginChannel.VocalSend, 0);
+        public void ClearDubDelayVstPlugin() => ClearVstPlugin(PluginChannel.DubDelay, 0);
+        public void ClearDubReverbVstPlugin() => ClearVstPlugin(PluginChannel.DubReverb, 0);
 
         public WaPlugin WaPlugin => _desk.WaPlugin;
 

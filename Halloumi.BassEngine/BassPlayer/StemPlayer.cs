@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Halloumi.Shuffler.AudioEngine.Helpers;
 using Halloumi.Shuffler.AudioEngine.Models;
@@ -8,18 +9,19 @@ using Un4seen.Bass;
 namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 {
     /// <summary>
-    ///     Dub mode (docs/stems.md, steps 2 and 3): switches the current track between its original and its
-    ///     instrumental stem, and throws its vocals to the vocal send. The stems themselves are mixed into each
-    ///     track's audio by its <see cref="StemSet" />.
+    ///     Dub mode (docs/stems.md): the current track's dub channels (vocals, drums, bass and other; or vocals and
+    ///     music for a track that isn't split), each dropped out or in, with sends to the dub delay and the dub
+    ///     reverb. The stems themselves are mixed into each track's audio by its <see cref="StemSet" />.
     ///     <list type="bullet">
     ///         <item>Only the current track: from when it becomes current (its fade-in, pre-fade-in and fade-in
-    ///             loops included) until its fade-out starts. The stems are mixed into the track's own audio, so the
-    ///             fade-in's volume and loops apply to them.</item>
-    ///         <item>When the current track changes (a transition starts), every other track goes back to Full and its
-    ///             send closes: the outgoing track's fade-out always plays the original. The new current track is left
-    ///             alone, so a button pressed as its fade-in starts isn't undone.</item>
-    ///         <item>A vocal throw: while it's held the track plays Full and its vocals go to the vocal send; when it's
-    ///             let go the send closes and the track goes to Instrumental, leaving the echoes. Both switch in 20 ms.</item>
+    ///             loops included) until its fade-out starts. Bringing a channel back always works.</item>
+    ///         <item>When the current track changes (a transition starts), every other track has all its channels
+    ///             brought back and its sends cut: the outgoing track's fade-out always plays the original. The new
+    ///             current track keeps its channels, so a button pressed as its fade-in starts isn't undone, and gets
+    ///             the reverb send levels: they belong to the desk, not the track.</item>
+    ///         <item>A throw (vocals, other): while held the channel plays and goes to the delay; let go, the send
+    ///             closes and the channel drops out, leaving the echoes. Both switch in 20 ms.</item>
+    ///         <item>A push (drums): while held the channel goes to the delay; it plays on either way.</item>
     ///     </list>
     /// </summary>
     internal class StemPlayer
@@ -27,7 +29,13 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         private readonly TrackDeck _deck;
         private readonly TrackLoader _loader;
         private readonly MixingDesk _desk;
-        private volatile Track _throwTrack;
+        private readonly object _lock = new object();
+
+        /// <summary>The desk's reverb send levels, by channel, 0 to 1.</summary>
+        private readonly Dictionary<StemType, float> _reverbLevels = new Dictionary<StemType, float>();
+
+        /// <summary>The sends held down, and the track each was pressed on.</summary>
+        private readonly Dictionary<StemType, Track> _held = new Dictionary<StemType, Track>();
 
         public StemPlayer(TrackDeck deck, TrackLoader loader, MixingDesk desk, Playback playback)
         {
@@ -37,7 +45,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             playback.TrackChanged += (sender, e) => ResetOtherTracks();
         }
 
-        /// <summary>Raised when the current track's stem mode or throw changes, or a track change resets them.</summary>
+        /// <summary>Raised when the current track's channels or sends change, or a track change resets them.</summary>
         public event EventHandler StemsChanged;
 
         private Track CurrentTrack => _deck.Current;
@@ -46,8 +54,6 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         /// <summary>Which stems the current track has, or why it has none.</summary>
         public string Status => CurrentTrack?.StemStatus ?? "";
-
-        public StemMode Mode => CurrentTrack?.Stems?.Mode ?? StemMode.Full;
 
         /// <summary>
         ///     True while the current track has stems and hasn't reached its fade-out (its fade-in included). Once the
@@ -64,93 +70,141 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             }
         }
 
-        /// <summary>True while a vocal throw is held on the current track.</summary>
-        public bool IsThrowing
+        /// <summary>The dub delay's length in notes (0.25 = a quarter note; 0 = the delay is bypassed).</summary>
+        public decimal DelayNotes
         {
-            get
-            {
-                var track = _throwTrack;
-                return track != null && ReferenceEquals(track, CurrentTrack);
-            }
-        }
-
-        /// <summary>The vocal send's delay length in notes (0.25 = a quarter note; 0 = the delay is bypassed).</summary>
-        public decimal VocalSendDelayNotes
-        {
-            get { return _desk.VocalSendMixer.SyncNotes; }
-            set { _desk.VocalSendMixer.SyncNotes = value; }
+            get { return _desk.DubDelayMixer.SyncNotes; }
+            set { _desk.DubDelayMixer.SyncNotes = value; }
         }
 
         /// <summary>
-        ///     Switches the current track's stems. Going back to Full always works; anything else only while
-        ///     <see cref="CanSwitch" />. Returns whether the mode was set.
+        ///     The dub delay's feedback, 0 to 1 across the plug-in's feedback knob; null when its plug-in has no
+        ///     feedback Shuffler knows. Before it is set, the plug-in's own setting.
         /// </summary>
-        public bool SetMode(StemMode mode)
+        public float? DelayFeedback
+        {
+            get { return _desk.DubDelayMixer.Feedback; }
+            set { _desk.DubDelayMixer.Feedback = value; }
+        }
+
+        /// <summary>Whether the dub delay's plug-in has a feedback Shuffler knows (docs/audio-engine.md, "Delay plug-ins").</summary>
+        public bool HasDelayFeedback => _desk.DubDelayMixer.HasFeedback;
+
+        /// <summary>The current track's dub channels and what each is doing. Empty without stems.</summary>
+        public List<StemChannelState> GetChannels()
+        {
+            var track = CurrentTrack;
+            var stems = track?.Stems;
+            if (stems == null) return new List<StemChannelState>();
+
+            return stems.Channels.Select(x => new StemChannelState
+            {
+                Type = x,
+                Name = DubChannel.Name(x),
+                On = stems.IsOn(x),
+                SendKind = DubChannel.SendKind(x),
+                Sending = IsSending(x, track),
+                HasReverb = DubChannel.HasReverb(x),
+                ReverbLevel = GetReverbLevel(x)
+            }).ToList();
+        }
+
+        private bool IsSending(StemType channel, Track track)
+        {
+            lock (_lock)
+            {
+                Track held;
+                return _held.TryGetValue(channel, out held) && ReferenceEquals(held, track);
+            }
+        }
+
+        /// <summary>
+        ///     Drops one of the current track's channels out, or brings it back. Bringing it back always works;
+        ///     dropping it out only while <see cref="CanSwitch" />. Returns whether it was set.
+        /// </summary>
+        public bool SetChannelOn(StemType channel, bool on)
         {
             var stems = CurrentTrack?.Stems;
-            if (stems == null) return false;
-            if (mode != StemMode.Full && !CanSwitch) return false;
-            if (stems.Mode == mode) return true;
+            if (stems == null || !stems.Channels.Contains(channel)) return false;
+            if (!on && !CanSwitch) return false;
+            if (stems.IsOn(channel) == on) return true;
 
-            stems.Mode = mode;
+            stems.SetOn(channel, on);
             StemsChanged?.Invoke(CurrentTrack, EventArgs.Empty);
             return true;
         }
 
         /// <summary>
-        ///     Starts a vocal throw (the Vocal FX button is pressed): the current track plays Full and its vocals go to
-        ///     the vocal send. Only while <see cref="CanSwitch" />. Returns whether it started.
+        ///     A send button is pressed: the channel goes to the dub delay (a throw also brings it back if it was
+        ///     dropped out). Only while <see cref="CanSwitch" />, and only for tracks at the mixer's rate. Returns
+        ///     whether it started.
         /// </summary>
-        public bool StartVocalThrow()
+        public bool StartSend(StemType channel)
         {
             var track = CurrentTrack;
             var stems = track?.Stems;
-            if (stems == null || !CanSwitch) return false;
+            var kind = DubChannel.SendKind(channel);
+            if (stems == null || kind == StemSendKind.None || !stems.Channels.Contains(channel) || !CanSwitch) return false;
+            if (!Route(track)) return false;
 
-            // the track mixer doesn't resample a track at its own rate, so its blocks hold exactly that many frames
-            if (stems.SampleRate != VocalSend.SampleRate) return false;
+            _desk.DubDelayMixer.SetPluginBpm();
 
-            // the send queues the vocals for the frames the track mixer takes from this track
-            var send = _desk.VocalSend;
-            var channelId = track.ChannelId;
-            var frameBytes = 4L * Math.Max(1, Bass.BASS_ChannelGetInfo(channelId).chans);
-            send.TrackPosition = () =>
-            {
-                var bytes = Bass.BASS_ChannelGetPosition(channelId, BASSMode.BASS_POS_BYTE);
-                return bytes < 0 ? -1 : bytes / frameBytes;
-            };
-
-            _desk.VocalSendMixer.SetPluginBpm();
-
-            stems.VocalSend = send;
-            stems.SetMode(StemMode.Full, StemSet.ThrowRampSeconds);
-            stems.SendOpen = true;
-            _throwTrack = track;
+            if (kind == StemSendKind.Throw) stems.SetOn(channel, true, StemSet.ThrowRampSeconds);
+            stems.SetDelayOpen(channel, true);
+            lock (_lock) _held[channel] = track;
 
             StemsChanged?.Invoke(track, EventArgs.Empty);
             return true;
         }
 
         /// <summary>
-        ///     Ends a vocal throw (the Vocal FX button is let go): the send closes (its echoes ring out) and the track
-        ///     goes to Instrumental. If the track has started fading out meanwhile, it stays Full.
+        ///     A send button is let go: the send closes (the echoes ring out). After a throw the channel drops out,
+        ///     unless the track has started fading out meanwhile.
         /// </summary>
-        public void EndVocalThrow()
+        public void EndSend(StemType channel)
         {
-            var track = _throwTrack;
-            _throwTrack = null;
+            Track track;
+            lock (_lock)
+            {
+                if (!_held.TryGetValue(channel, out track)) return;
+                _held.Remove(channel);
+            }
+
             var stems = track?.Stems;
             if (stems == null) return;
 
-            stems.SendOpen = false;
-            if (ReferenceEquals(track, CurrentTrack) && CanSwitch)
-                stems.SetMode(StemMode.Instrumental, StemSet.ThrowRampSeconds);
+            stems.SetDelayOpen(channel, false);
+            if (DubChannel.SendKind(channel) == StemSendKind.Throw && ReferenceEquals(track, CurrentTrack) && CanSwitch)
+                stems.SetOn(channel, false, StemSet.ThrowRampSeconds);
 
             StemsChanged?.Invoke(CurrentTrack, EventArgs.Empty);
         }
 
+        public float GetReverbLevel(StemType channel)
+        {
+            lock (_lock)
+            {
+                float level;
+                return _reverbLevels.TryGetValue(channel, out level) ? level : 0f;
+            }
+        }
+
         /// <summary>
-        ///     Opens a track's stems again (after they were imported), if its audio is loaded. It starts in Full.
+        ///     Sets a channel's reverb send level (0 to 1). It belongs to the desk: it applies to the current track
+        ///     now and to each track that becomes current.
+        /// </summary>
+        public void SetReverbLevel(StemType channel, float level)
+        {
+            if (!DubChannel.HasReverb(channel)) return;
+            level = Math.Max(0f, Math.Min(1f, level));
+            lock (_lock) _reverbLevels[channel] = level;
+
+            var track = CurrentTrack;
+            if (track?.Stems != null && Route(track)) track.Stems.SetReverbLevel(channel, level);
+        }
+
+        /// <summary>
+        ///     Opens a track's stems again (after they were created), if its audio is loaded. Every channel starts on.
         /// </summary>
         public void Reload(string filename)
         {
@@ -159,26 +213,66 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
             StemSet.Attach(track);
             if (TrackHelper.IsSameTrack(track, CurrentTrack))
+            {
+                Route(CurrentTrack);
                 StemsChanged?.Invoke(CurrentTrack, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>
+        ///     Points the dub sends at a track (the current one) and gives it the desk's reverb levels. False if the
+        ///     track can't send: the sends need tracks at the track mixer's rate.
+        /// </summary>
+        private bool Route(Track track)
+        {
+            var stems = track?.Stems;
+            if (stems == null || stems.SampleRate != StemSend.SampleRate) return false;
+            if (stems.DelaySend != null) return true;
+
+            // the sends queue what's sent for the frames the track mixer takes from this track
+            var channelId = track.ChannelId;
+            var frameBytes = 4L * Math.Max(1, Bass.BASS_ChannelGetInfo(channelId).chans);
+            Func<long> position = () =>
+            {
+                var bytes = Bass.BASS_ChannelGetPosition(channelId, BASSMode.BASS_POS_BYTE);
+                return bytes < 0 ? -1 : bytes / frameBytes;
+            };
+            _desk.DelaySend.TrackPosition = position;
+            _desk.ReverbSend.TrackPosition = position;
+
+            lock (_lock)
+            {
+                foreach (var level in _reverbLevels) stems.SetReverbLevel(level.Key, level.Value);
+            }
+            stems.DelaySend = _desk.DelaySend;
+            stems.ReverbSend = _desk.ReverbSend;
+            return true;
         }
 
         /// <summary>
         ///     A transition has started (or a track was queued with nothing playing): every track but the new current
-        ///     one goes back to Full with its send closed. The current track keeps what it has.
+        ///     one gets all its channels back and its sends cut. The current track keeps its channels and gets the
+        ///     sends.
         /// </summary>
         private void ResetOtherTracks()
         {
             var current = CurrentTrack;
 
-            var throwTrack = _throwTrack;
-            if (throwTrack != null && !ReferenceEquals(throwTrack, current)) _throwTrack = null;
+            lock (_lock)
+            {
+                foreach (var held in _held.Where(x => !ReferenceEquals(x.Value, current)).ToList())
+                    _held.Remove(held.Key);
+            }
 
             foreach (var track in _loader.GetLoadedTracks().Where(t => t.Stems != null && !ReferenceEquals(t, current)))
             {
-                track.Stems.SendOpen = false;
-                track.Stems.Mode = StemMode.Full;
+                // one track at a time writes to the sends
+                track.Stems.DelaySend = null;
+                track.Stems.ReverbSend = null;
+                track.Stems.Reset();
             }
 
+            Route(current);
             StemsChanged?.Invoke(current, EventArgs.Empty);
         }
     }

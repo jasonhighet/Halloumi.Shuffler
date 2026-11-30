@@ -84,13 +84,6 @@
             mnuMonitorSettings = new System.Windows.Forms.ToolStripMenuItem();
             toolStripSeparator4 = new System.Windows.Forms.ToolStripSeparator();
             mnuPlugins = new System.Windows.Forms.ToolStripMenuItem();
-            mnuWinampDSPConfig = new System.Windows.Forms.ToolStripMenuItem();
-            mnuVSTPluginConfig = new System.Windows.Forms.ToolStripMenuItem();
-            mnuTrackVSTPluginConfig = new System.Windows.Forms.ToolStripMenuItem();
-            mnuTrackFXVSTPluginConfig = new System.Windows.Forms.ToolStripMenuItem();
-            mnuTrackFXVSTPluginConfig2 = new System.Windows.Forms.ToolStripMenuItem();
-            mnuSamplerVSTPluginConfig = new System.Windows.Forms.ToolStripMenuItem();
-            mnuSamplerVSTPluginConfig2 = new System.Windows.Forms.ToolStripMenuItem();
             toolStripSeparator5 = new System.Windows.Forms.ToolStripSeparator();
             mnuConservativeFadeOut = new System.Windows.Forms.ToolStripMenuItem();
             mnuShuffleAfterShuffling = new System.Windows.Forms.ToolStripMenuItem();
@@ -500,7 +493,7 @@
             // 
             // mnuOptions
             // 
-            mnuOptions.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { mnuSettings, mnuMonitorSettings, toolStripSeparator4, mnuPlugins, mnuWinampDSPConfig, mnuVSTPluginConfig, mnuTrackVSTPluginConfig, mnuTrackFXVSTPluginConfig, mnuTrackFXVSTPluginConfig2, mnuSamplerVSTPluginConfig, mnuSamplerVSTPluginConfig2, toolStripSeparator5, mnuConservativeFadeOut, mnuShuffleAfterShuffling, mnuSkipAfterMix, mnuMono, mnuResetMidi });
+            mnuOptions.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { mnuSettings, mnuMonitorSettings, toolStripSeparator4, mnuPlugins, toolStripSeparator5, mnuConservativeFadeOut, mnuShuffleAfterShuffling, mnuSkipAfterMix, mnuMono, mnuResetMidi });
             mnuOptions.Name = "mnuOptions";
             mnuOptions.Size = new System.Drawing.Size(73, 33);
             mnuOptions.Text = "&Options";
@@ -528,48 +521,6 @@
             mnuPlugins.Name = "mnuPlugins";
             mnuPlugins.Size = new System.Drawing.Size(296, 24);
             mnuPlugins.Text = "&Effects Settings...";
-            // 
-            // mnuWinampDSPConfig
-            // 
-            mnuWinampDSPConfig.Name = "mnuWinampDSPConfig";
-            mnuWinampDSPConfig.Size = new System.Drawing.Size(296, 24);
-            mnuWinampDSPConfig.Text = "Main Mixer &DSP Effect Settings...";
-            // 
-            // mnuVSTPluginConfig
-            // 
-            mnuVSTPluginConfig.Name = "mnuVSTPluginConfig";
-            mnuVSTPluginConfig.Size = new System.Drawing.Size(296, 24);
-            mnuVSTPluginConfig.Text = "Main Mixer &VST Effect Settings...";
-            // 
-            // mnuTrackVSTPluginConfig
-            // 
-            mnuTrackVSTPluginConfig.Name = "mnuTrackVSTPluginConfig";
-            mnuTrackVSTPluginConfig.Size = new System.Drawing.Size(296, 24);
-            mnuTrackVSTPluginConfig.Text = "&Track Mixer VST Effect Settings...";
-            // 
-            // mnuTrackFXVSTPluginConfig
-            // 
-            mnuTrackFXVSTPluginConfig.Name = "mnuTrackFXVSTPluginConfig";
-            mnuTrackFXVSTPluginConfig.Size = new System.Drawing.Size(296, 24);
-            mnuTrackFXVSTPluginConfig.Text = "Track &FX VST Effect Settings...";
-            // 
-            // mnuTrackFXVSTPluginConfig2
-            // 
-            mnuTrackFXVSTPluginConfig2.Name = "mnuTrackFXVSTPluginConfig2";
-            mnuTrackFXVSTPluginConfig2.Size = new System.Drawing.Size(296, 24);
-            mnuTrackFXVSTPluginConfig2.Text = "Track FX VST Effect #2 Settings...";
-            // 
-            // mnuSamplerVSTPluginConfig
-            // 
-            mnuSamplerVSTPluginConfig.Name = "mnuSamplerVSTPluginConfig";
-            mnuSamplerVSTPluginConfig.Size = new System.Drawing.Size(296, 24);
-            mnuSamplerVSTPluginConfig.Text = "&Sampler VST Effect Settings...";
-            // 
-            // mnuSamplerVSTPluginConfig2
-            // 
-            mnuSamplerVSTPluginConfig2.Name = "mnuSamplerVSTPluginConfig2";
-            mnuSamplerVSTPluginConfig2.Size = new System.Drawing.Size(296, 24);
-            mnuSamplerVSTPluginConfig2.Text = "&Sampler VST Effect #&2 Settings...";
             // 
             // toolStripSeparator5
             // 
@@ -1068,13 +1019,6 @@
         private System.Windows.Forms.ToolStripMenuItem mnuMonitorSettings;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator4;
         private System.Windows.Forms.ToolStripMenuItem mnuPlugins;
-        private System.Windows.Forms.ToolStripMenuItem mnuWinampDSPConfig;
-        private System.Windows.Forms.ToolStripMenuItem mnuVSTPluginConfig;
-        private System.Windows.Forms.ToolStripMenuItem mnuTrackVSTPluginConfig;
-        private System.Windows.Forms.ToolStripMenuItem mnuTrackFXVSTPluginConfig;
-        private System.Windows.Forms.ToolStripMenuItem mnuTrackFXVSTPluginConfig2;
-        private System.Windows.Forms.ToolStripMenuItem mnuSamplerVSTPluginConfig;
-        private System.Windows.Forms.ToolStripMenuItem mnuSamplerVSTPluginConfig2;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator5;
         private System.Windows.Forms.ToolStripMenuItem mnuConservativeFadeOut;
         private System.Windows.Forms.ToolStripMenuItem mnuHelp;

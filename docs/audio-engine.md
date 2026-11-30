@@ -123,6 +123,28 @@ The FX send channel lets you route the track audio through an effects chain and 
 | `StartTrackFxSendSixteenth()` | 1/16 note |
 | `StopTrackFxSend()` | Deactivate |
 
+### Delay plug-ins
+
+`Plugins/VstParameterPresets.cs` lists what Shuffler knows about each delay plug-in. Every plug-in names its parameters differently, so they are listed by hand, matched by the plug-in's own name (`BASS_VST` effect name) or its file name. Each entry marks a parameter as one of these:
+
+- **Time in milliseconds** (`SyncToBpm`, a min/max in ms, linear or log): `Channel.SetPluginBpm` turns the BPM and the channel's note length (`SyncNotes`) into the knob value.
+- **Time as note steps** (`SyncNoteValues`: knob value per note length): the plug-in times the note from the host tempo, so only the note length is set. The nearest step is used. With a tie (dotted notes) the longer one wins.
+- **Feedback** (`IsFeedback`): `Channel.Feedback` (0 to 1) moves it across its whole range. It is null until set, and then the plug-ins keep their own value. Only the dub delay uses it (Stems strip, **Feedback**).
+
+**Host tempo.** Each channel answers its plug-ins' `audioMasterGetTime` calls with the current BPM (`Channels/VstHostTempo.cs`, through `BASS_VST_SetCallback`). Without that answer `BASS_VST` reports 120 BPM. The plug-in asks from inside its processing on the mixer thread, so the BPM is a field set by `SetPluginBpm` and nothing waits on a lock.
+
+Measured by sending a click through each plug-in and timing the echoes:
+
+| Plug-in | Time | Feedback |
+|---|---|---|
+| Classic Delay | `Time`, 50 ms – 5 s, log. Keep its own Sync switch off (with it on, it follows the host tempo too) | `Feedback`. 100% repeats for ever |
+| Bionic Supa Delay | `delay time`, four steps of the host tempo: ½, ¼, ⅛, 1/16 (knob quarters). About 3 ms late | `delay feedback` |
+| Echomania | Four lines, each timed by a numerator and denominator: not synced | `master feedback`. Self-oscillates near the top |
+| Tape Delay (SynthEdit) | `time`, 60–1500 ms | `feedb` |
+| Outerspace | `Repeat R` | — |
+
+**Tape Delay ignores parameters set by the host.** Its display changes but the sound doesn't, with or without a message loop, its editor open, or a host tempo, which it never asks for. Only its own editor changes it, so Shuffler can neither sync nor feed it back. Its entries are kept in case a version does listen.
+
 ---
 
 ## Position-triggered automation
@@ -231,18 +253,22 @@ Sample sources:
 
 ## Stems (dub mode)
 
-A track with stems in the stems library gets a `StemSet` when its audio is loaded: a DSP on the track's file decode stream that mixes the stems into the original, re-seeking them to each block's position, so every seek, loop and skip is followed and everything above it (tempo, fades, power down, the track FX send) applies to the mix. `StemPlayer` switches the current track between Full and Instrumental (50 ms ramp), from the start of its fade-in until its fade-out starts, and puts every other track back to Full when the current track changes (so the outgoing fade-out plays the original).
+A track with stems in the stems library gets a `StemSet` when its audio is loaded: a DSP on the track's file decode stream that mixes the stems into the original, re-seeking them to each block's position, so every seek, loop and skip is followed and everything above it (tempo, fades, power down, the track FX send) applies to the mix. `StemPlayer` runs the current track's dub channels (Vocals, Drums, Bass, Other; or Vocals and Music when it isn't split): each dropped out or in (50 ms ramp), from the start of its fade-in until its fade-out starts, with throws and pushes to the dub delay and reverb send levels. When the current track changes it brings every other track's channels back and cuts their sends (so the outgoing fade-out plays the original), and gives the new current track the sends and the desk's reverb levels.
 
 | Member | What it does |
 |---|---|
 | `CurrentTrackHasStems` / `CurrentTrackStemStatus` | Whether the current track has usable stems, and which (or why not) |
 | `CanSwitchStems` | The current track is between its fade-in and fade-out |
-| `StemMode` / `SetStemMode(StemMode)` | Full or Instrumental; returns false when refused |
-| `ReloadStems(filename)` | Re-open a loaded track's stems after an import |
-| `OnStemsChanged` | The mode changed, or a track change reset it |
-| `StartVocalThrow()` / `EndVocalThrow()` / `IsVocalThrowing` | Vocal FX held: Full + the vocals to the vocal send; let go: Instrumental, send closed |
-| `VocalSendDelayNotes` | The vocal send delay's length in notes |
-| `VocalSendVstPlugin`, `LoadVocalSendVstPlugin`, `ClearVocalSendVstPlugin` | The vocal send's plug-in slot (`PluginChannel.VocalSend`) |
+| `GetStemChannels()` | The current track's dub channels (`StemChannelState`: on, send kind, sending, reverb level) |
+| `SetStemChannelOn(StemType, bool)` | Drop a channel out or bring it back; returns false when refused |
+| `StartStemSend(StemType)` / `EndStemSend(StemType)` | A throw (vocals, other) or push (drums) to the dub delay, held / let go |
+| `GetStemReverbLevel` / `SetStemReverbLevel(StemType, float)` | A channel's reverb send, 0 to 1; the desk's, so it carries on to the next track |
+| `ReloadStems(filename)` | Re-open a loaded track's stems after they were created |
+| `OnStemsChanged` | A channel or send changed, or a track change reset them |
+| `DubDelayNotes` | The dub delay's length in notes |
+| `DubReverbGain` | A boost in dB on the dub reverb's output, after its plug-in (`MixerChannel.Gain`: a bass_fx volume FX at priority -100, which can go over 100%) |
+| `DubDelayFeedback` / `DubDelayHasFeedback` | The dub delay's feedback, 0 to 1 across its plug-in's feedback knob; whether its plug-in has one Shuffler knows (see [Delay plug-ins](#delay-plug-ins)) |
+| `DubDelayVstPlugin` / `DubReverbVstPlugin`, `Load…`, `Clear…` | The dub sends' plug-in slots (`PluginChannel.DubDelay`, `PluginChannel.DubReverb`) |
 
 Details, design and test results: [stems.md](stems.md).
 

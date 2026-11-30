@@ -22,6 +22,10 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
 
         private decimal _syncNotes = 0.25M;
 
+        private readonly VstHostTempo _hostTempo = new VstHostTempo();
+
+        private float? _feedback;
+
         protected Channel(IBpmProvider bpmProvider = null)
         {
             BpmProvider = bpmProvider;
@@ -58,6 +62,37 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
         }
 
         public WaPlugin WaPlugin { get; private set; }
+
+        /// <summary>
+        ///     The feedback of this channel's delay plug-ins (how long the echoes hang around), 0 to 1 across the
+        ///     feedback parameter's whole range. Null until set: the plug-ins keep their own setting. Plug-ins whose
+        ///     feedback parameter isn't known (<see cref="VstParameterPresets" />) are left alone.
+        /// </summary>
+        public float? Feedback
+        {
+            get
+            {
+                if (_feedback.HasValue) return _feedback;
+                var plugin = VstPlugins.FirstOrDefault(x => x != null && x.Parameters.Any(p => p.IsFeedback));
+                if (plugin == null) return null;
+                return BassVst.BASS_VST_GetParam(plugin.Id, plugin.Parameters.First(p => p.IsFeedback).Id);
+            }
+            set
+            {
+                _feedback = value.HasValue ? Math.Max(0f, Math.Min(1f, value.Value)) : (float?)null;
+                foreach (var plugin in VstPlugins) SetPluginFeedback(plugin);
+            }
+        }
+
+        /// <summary>Whether one of this channel's plug-ins has a feedback parameter Shuffler knows.</summary>
+        public bool HasFeedback => VstPlugins.Any(x => x != null && x.Parameters.Any(p => p.IsFeedback));
+
+        private void SetPluginFeedback(VstPlugin plugin)
+        {
+            if (plugin == null || !_feedback.HasValue) return;
+            foreach (var parameter in plugin.Parameters.Where(x => x.IsFeedback))
+                BassVst.BASS_VST_SetParam(plugin.Id, parameter.Id, _feedback.Value);
+        }
 
         private static void SetPluginSyncNotes(VstPlugin plugin, decimal syncNotes)
         {
@@ -134,6 +169,7 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
             VstPlugins[index] = LoadAndApplyVstPlugin(location, index + 1);
 
             SetPluginBpm(VstPlugins[index]);
+            SetPluginFeedback(VstPlugins[index]);
             return VstPlugins[index];
         }
 
@@ -182,6 +218,8 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
             if (plugin.Id == 0)
                 throw new Exception("Cannot load plug-in " + Path.GetFileNameWithoutExtension(location));
 
+            _hostTempo.Attach(plugin.Id);
+
             var info = BassVst.BASS_VST_GetInfo(plugin.Id);
             if (info != null)
             {
@@ -229,76 +267,10 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
                     Name = parameterInfo.name
                 };
 
-                LoadPresetParameterValues(plugin, parameter);
+                VstParameterPresets.Apply(plugin, parameter);
 
                 plugin.Parameters.Add(parameter);
             }
-        }
-
-        private static void LoadPresetParameterValues(VstPlugin plugin, VstPlugin.VstPluginParameter parameter)
-        {
-            var presetParameters = new[]
-            {
-                new
-                {
-                    PluginName = "Tape Delay",
-                    ParameterName = "Time",
-                    SyncToBpm = true,
-                    MinSyncMilliSeconds = 60M,
-                    MaxSyncMilliSeconds = 1500M,
-                    SyncUsingLogScale = false,
-                    VariableSyncNotes = true,
-                    DefaultSyncNotes = (1M/4M)
-                },
-                new
-                {
-                    PluginName = "Classic Delay",
-                    ParameterName = "Time",
-                    SyncToBpm = true,
-                    MinSyncMilliSeconds = 50M,
-                    MaxSyncMilliSeconds = 5000M,
-                    SyncUsingLogScale = true,
-                    VariableSyncNotes = true,
-                    DefaultSyncNotes = (1M/4M)
-                },
-                new
-                {
-                    PluginName = "Echomania v1_2",
-                    ParameterName = "coarse/n",
-                    SyncToBpm = true,
-                    MinSyncMilliSeconds = 20M,
-                    MaxSyncMilliSeconds = 2000M,
-                    SyncUsingLogScale = false,
-                    VariableSyncNotes = true,
-                    DefaultSyncNotes = (1M/4M)
-                },
-                new
-                {
-                    PluginName = "Outerspace X86",
-                    ParameterName = "Repeat R",
-                    SyncToBpm = true,
-                    MinSyncMilliSeconds = 500M,
-                    MaxSyncMilliSeconds = 175M,
-                    SyncUsingLogScale = false,
-                    VariableSyncNotes = true,
-                    DefaultSyncNotes = (1M/4M)
-                }
-            }.ToList();
-
-            var presetParameter = presetParameters
-                .FirstOrDefault(p => string.Equals(plugin.Name, p.PluginName, StringComparison.CurrentCultureIgnoreCase)
-                                     &&
-                                     string.Equals(parameter.Name, p.ParameterName,
-                                         StringComparison.CurrentCultureIgnoreCase));
-
-            if (presetParameter == null) return;
-
-            parameter.SyncToBpm = presetParameter.SyncToBpm;
-            parameter.MinSyncMilliSeconds = presetParameter.MinSyncMilliSeconds;
-            parameter.MaxSyncMilliSeconds = presetParameter.MaxSyncMilliSeconds;
-            parameter.SyncUsingLogScale = presetParameter.SyncUsingLogScale;
-            parameter.VariableSyncNotes = presetParameter.VariableSyncNotes;
-            parameter.SyncNotes = presetParameter.DefaultSyncNotes;
         }
 
         /// <summary>
@@ -322,10 +294,11 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
             if (BpmProvider == null)
                 return;
 
+            var bpm = BpmProvider.GetCurrentBpm();
+            _hostTempo.Bpm = (float)bpm;
+
             if (!plugin.Parameters.Any(x => x.SyncToBpm))
                 return;
-
-            var bpm = BpmProvider.GetCurrentBpm();
             var quarterNoteLength = BpmHelper.GetDefaultDelayLength(bpm);
             var fullNoteLength = quarterNoteLength*4;
 
@@ -339,6 +312,15 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
 
             foreach (var parameter in syncParameters)
             {
+                // a knob of note lengths: the plug-in times it from the host tempo, set above
+                if (parameter.SyncNoteValues != null)
+                {
+                    var notes = parameter.SyncNoteValues.Keys
+                        .OrderBy(x => Math.Abs(x - parameter.SyncNotes)).ThenByDescending(x => x).First();
+                    BassVst.BASS_VST_SetParam(plugin.Id, parameter.Id, parameter.SyncNoteValues[notes]);
+                    continue;
+                }
+
                 var syncLength = fullNoteLength*(double) parameter.SyncNotes;
                 var vstDelayValue = GetVstSyncValue(syncLength, parameter);
                 BassVst.BASS_VST_SetParam(plugin.Id, parameter.Id, vstDelayValue);

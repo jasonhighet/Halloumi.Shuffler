@@ -10,7 +10,7 @@ using Un4seen.Bass;
 namespace Halloumi.Shuffler.AudioEngine.Stems
 {
     /// <summary>
-    ///     A track's stems, mixed into the track's own audio (docs/stems.md, step 2).
+    ///     A track's stems, mixed into the track's own audio (docs/stems.md, "Playback" and "Dub channels").
     ///     <para>
     ///         A DSP on the track's file decode stream (under its reverse and tempo streams) replaces each block of
     ///         the original with original × gain + Σ stem × gain, reading each stem at the same position. Everything
@@ -18,27 +18,41 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
     ///         track FX send) applies to the stems too, and no caller needs to know about them.
     ///     </para>
     ///     <para>
-    ///         The original stays the master. The DSP works out each block's position from the decode stream and
-    ///         re-seeks the stems whenever it isn't where they left off, so every jump (seek, fade loop, skip,
-    ///         raw loop) is followed. In Full mode, once the ramp is done, the DSP leaves the block untouched and
-    ///         doesn't read the stems at all.
+    ///         The dub channels (<see cref="Channels" />: vocals, drums, bass and other for a split track; vocals and
+    ///         the instrumental otherwise) are each on or dropped out. What plays:
+    ///         <list type="bullet">
+    ///             <item>every channel on: the original;</item>
+    ///             <item>a split track with only the vocals dropped out: the instrumental stem;</item>
+    ///             <item>anything else: the channels that are on, each from its own stem.</item>
+    ///         </list>
+    ///         Sends don't change what plays: they read their stems on top, into the dub delay and dub reverb buses
+    ///         (<see cref="StemSend" />), so the dry sound stays the original while every channel is on.
     ///     </para>
     ///     <para>
-    ///         Threading: the DSP runs on BASS's mixer thread. It takes no locks: the mode is a single field written
-    ///         by <see cref="Mode" /> and read by the DSP; everything else is only touched by the DSP.
-    ///         Gain changes take effect within one decode block (about 46 ms) plus the output buffer.
+    ///         The original stays the master. The DSP works out each block's position from the decode stream and
+    ///         re-seeks the stems whenever it isn't where they left off, so every jump (seek, fade loop, skip,
+    ///         raw loop) is followed. With every channel on and nothing sent, once the ramps are done, the DSP leaves
+    ///         the block untouched and doesn't read the stems at all.
+    ///     </para>
+    ///     <para>
+    ///         Threading: the DSP runs on BASS's mixer thread. It takes no locks: the controls are single fields
+    ///         written by StemPlayer and read by the DSP; everything else is only touched by the DSP. Changes take
+    ///         effect within one decode block (about 46 ms) plus the output buffer.
     ///     </para>
     /// </summary>
     internal sealed class StemSet : IDisposable
     {
-        /// <summary>How long switching between Full and Instrumental takes with the buttons (or MIDI): quick, but a fade, not a click.</summary>
+        /// <summary>How long dropping a channel out or in takes with the buttons (or MIDI): quick, but a fade, not a click.</summary>
         public const double RampSeconds = 0.05;
 
-        /// <summary>How long the switch takes during a vocal throw: quick, but not a click.</summary>
+        /// <summary>How long a channel takes to drop out or come back during a throw: quick, but not a click.</summary>
         public const double ThrowRampSeconds = 0.02;
 
-        /// <summary>How long opening or closing the vocal send takes.</summary>
+        /// <summary>How long opening or closing a delay send takes.</summary>
         public const double SendRampSeconds = 0.015;
+
+        /// <summary>How long a reverb send takes to move from nothing to full (smooths the slider).</summary>
+        public const double ReverbRampSeconds = 0.05;
 
         private readonly int _source;
         private readonly int _channels;
@@ -46,19 +60,23 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         private readonly Stem[] _stems;
         private readonly int _rate;
         private readonly int _sendRampFrames;
+        private readonly int _reverbRampFrames;
         private readonly DSPPROC _dsp;
         private int _dspHandle;
 
         // DSP-thread state
         private float _originalGain = 1f;
-        private float _sendGain;
         private float[] _block = new float[0];
-        private float[] _send = new float[0];
+        private float[] _delayBus = new float[0];
+        private float[] _reverbBus = new float[0];
 
-        private volatile int _mode = (int)StemMode.Full;
+        // controls: written by StemPlayer, read by the DSP
+        private volatile int _offMask; // a bit per StemType: dropped out
+        private volatile int _delayMask; // a bit per StemType: delay send open
+        private readonly float[] _reverbLevels = new float[Enum.GetValues(typeof(StemType)).Length];
         private volatile int _rampFrames;
-        private volatile bool _sendOpen;
-        private volatile VocalSend _vocalSend;
+        private volatile StemSend _delaySend;
+        private volatile StemSend _reverbSend;
         private volatile float _sendScale = 1f;
 
         private StemSet(int source, int channels, int rate, Stem[] stems)
@@ -70,38 +88,79 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             _rate = rate;
             _rampFrames = Math.Max(1, (int)(RampSeconds * rate));
             _sendRampFrames = Math.Max(1, (int)(SendRampSeconds * rate));
+            _reverbRampFrames = Math.Max(1, (int)(ReverbRampSeconds * rate));
             _dsp = Process;
+
+            IsSplit = stems.Length == StemLibrary.AllTypes.Count;
+            Channels = DubChannel.For(IsSplit);
         }
 
         public IReadOnlyList<StemType> Types => _stems.Select(x => x.Type).ToList();
 
-        /// <summary>What the track plays. Setting it ramps over <see cref="RampSeconds" />.</summary>
-        public StemMode Mode
-        {
-            get { return (StemMode)_mode; }
-            set { SetMode(value, RampSeconds); }
-        }
+        /// <summary>Has drums, bass and other as well as vocals and instrumental.</summary>
+        public bool IsSplit { get; }
+
+        /// <summary>The dub channels: vocals, drums, bass and other when split, otherwise vocals and instrumental.</summary>
+        public IReadOnlyList<StemType> Channels { get; }
 
         /// <summary>The track's sample rate.</summary>
         public int SampleRate => _rate;
 
-        /// <summary>Switches what the track plays, ramping over <paramref name="rampSeconds" />.</summary>
-        public void SetMode(StemMode mode, double rampSeconds)
+        /// <summary>Every channel is on (the original plays).</summary>
+        public bool AllOn => _offMask == 0;
+
+        public bool IsOn(StemType channel) => (_offMask & Bit(channel)) == 0;
+
+        /// <summary>Drops a channel out or brings it back, ramping over <paramref name="rampSeconds" />.</summary>
+        public void SetOn(StemType channel, bool on, double rampSeconds = RampSeconds)
         {
+            if (!Channels.Contains(channel)) return;
             _rampFrames = Math.Max(1, (int)(rampSeconds * _rate));
-            _mode = (int)mode;
+            _offMask = on ? _offMask & ~Bit(channel) : _offMask | Bit(channel);
         }
 
-        /// <summary>Where the vocals go when the send is open. Null: nowhere.</summary>
-        public VocalSend VocalSend
+        public bool IsDelayOpen(StemType channel) => (_delayMask & Bit(channel)) != 0;
+
+        /// <summary>Opens or closes a channel's delay send (ramps over <see cref="SendRampSeconds" />).</summary>
+        public void SetDelayOpen(StemType channel, bool open)
         {
-            get { return _vocalSend; }
-            set { _vocalSend = value; }
+            if (!Channels.Contains(channel) || DubChannel.SendKind(channel) == StemSendKind.None) return;
+            _delayMask = open ? _delayMask | Bit(channel) : _delayMask & ~Bit(channel);
+        }
+
+        /// <summary>Sets a channel's reverb send level, 0 to 1 (ramps over <see cref="ReverbRampSeconds" />).</summary>
+        public void SetReverbLevel(StemType channel, float level)
+        {
+            if (!DubChannel.HasReverb(channel)) return;
+            _reverbLevels[(int)channel] = Math.Max(0f, Math.Min(1f, level));
+        }
+
+        /// <summary>Every channel back on (ramping), and nothing sent.</summary>
+        public void Reset()
+        {
+            _rampFrames = Math.Max(1, (int)(RampSeconds * _rate));
+            _offMask = 0;
+            _delayMask = 0;
+            for (var i = 0; i < _reverbLevels.Length; i++) _reverbLevels[i] = 0f;
+        }
+
+        /// <summary>Where the delay sends go. Null: nowhere (what was being sent stops at once).</summary>
+        public StemSend DelaySend
+        {
+            get { return _delaySend; }
+            set { _delaySend = value; }
+        }
+
+        /// <summary>Where the reverb sends go. Null: nowhere (what was being sent stops at once).</summary>
+        public StemSend ReverbSend
+        {
+            get { return _reverbSend; }
+            set { _reverbSend = value; }
         }
 
         /// <summary>
-        ///     What the sent vocals are multiplied by: the track's replay gain. The rest of the track gets it from the
-        ///     volume FX on its tempo stream, after this DSP, but the send taps the vocals before that.
+        ///     What the sent stems are multiplied by: the track's replay gain. The rest of the track gets it from the
+        ///     volume FX on its tempo stream, after this DSP, but the sends tap the stems before that.
         /// </summary>
         public float SendScale
         {
@@ -109,12 +168,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             set { _sendScale = value; }
         }
 
-        /// <summary>Whether the vocals are being sent (ramps over <see cref="SendRampSeconds" />).</summary>
-        public bool SendOpen
-        {
-            get { return _sendOpen; }
-            set { _sendOpen = value; }
-        }
+        private static int Bit(StemType type) => 1 << (int)type;
 
         /// <summary>
         ///     Opens the track's stems and hooks them into its audio, if every stem is in the stems library and
@@ -151,11 +205,13 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             if (string.IsNullOrWhiteSpace(StemLibrary.Folder)) { reason = ""; return null; }
             if (!AudioEngineHelper.FlacSupported) { reason = "bassflac.dll isn't loaded, so stems can't be played."; return null; }
 
-            var files = StemLibrary.AllTypes.ToDictionary(x => x, x => StemLibrary.GetStemFile(track.Artist, track.Title, x));
-            if (!files.Values.Any(File.Exists)) { reason = "No stems."; return null; }
-
-            var missing = files.Where(x => !File.Exists(x.Value)).Select(x => x.Key).ToList();
-            if (missing.Count > 0) { reason = "Missing the " + string.Join(", ", missing) + " stem."; return null; }
+            var found = StemLibrary.AllTypes
+                .Where(x => File.Exists(StemLibrary.GetStemFile(track.Artist, track.Title, x)))
+                .ToList();
+            string note;
+            var types = StemLibrary.UsableTypes(found, out note);
+            if (types == null) { reason = note; return null; }
+            var files = types.ToDictionary(x => x, x => StemLibrary.GetStemFile(track.Artist, track.Title, x));
 
             var source = track.SourceChannelId;
             var info = Bass.BASS_ChannelGetInfo(source);
@@ -196,7 +252,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
                 if (set._dspHandle == 0) { reason = "Can't hook the stems into the track: " + Bass.BASS_ErrorGetCode(); return null; }
 
                 stems.Clear(); // the set owns them now
-                reason = "Stems: " + string.Join(", ", set.Types) + ".";
+                reason = StemLibrary.Describe(set.Types) + (note == null ? "" : " " + note);
                 return set;
             }
             finally
@@ -215,24 +271,43 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
 
         // ---------- the DSP (mixer thread) ----------
 
-        private float TargetGain(Stem stem, StemMode mode)
+        /// <summary>The dry level a stem is heading for, given which channels are dropped out.</summary>
+        private float DryTarget(Stem stem, int offMask)
         {
-            return mode == StemMode.Instrumental && stem.Type == StemType.Instrumental ? 1f : 0f;
+            if (offMask == 0) return 0f; // every channel on: the original
+
+            if (IsSplit && offMask == Bit(StemType.Vocals))
+                return stem.Type == StemType.Instrumental ? 1f : 0f; // only the vocals out: the instrumental
+
+            return Channels.Contains(stem.Type) && (offMask & Bit(stem.Type)) == 0 ? 1f : 0f;
         }
 
         private void Process(int handle, int channel, IntPtr buffer, int length, IntPtr user)
         {
             if (length <= 0 || buffer == IntPtr.Zero) return;
 
-            var mode = (StemMode)_mode;
-            var originalTarget = mode == StemMode.Full ? 1f : 0f;
-            var send = _vocalSend;
-            var sendTarget = _sendOpen && send != null ? 1f : 0f;
+            var offMask = _offMask;
+            var delayMask = _delayMask;
+            var delaySend = _delaySend;
+            var reverbSend = _reverbSend;
+            var originalTarget = offMask == 0 ? 1f : 0f;
 
-            // Full, settled and not sending: leave the original alone, and don't read the stems
-            var idle = _originalGain == 1f && originalTarget == 1f && _sendGain == 0f && sendTarget == 0f;
+            // what each stem is heading for
+            var idle = _originalGain == 1f && originalTarget == 1f;
             foreach (var stem in _stems)
-                idle &= stem.Gain == 0f && TargetGain(stem, mode) == 0f;
+            {
+                stem.DryTarget = DryTarget(stem, offMask);
+                stem.DelayTarget = delaySend != null && (delayMask & Bit(stem.Type)) != 0 ? 1f : 0f;
+                stem.ReverbTarget = reverbSend != null && Channels.Contains(stem.Type) ? _reverbLevels[(int)stem.Type] : 0f;
+
+                // a send that's gone stops at once
+                if (delaySend == null) stem.DelayGain = 0f;
+                if (reverbSend == null) stem.ReverbGain = 0f;
+
+                idle &= !stem.Audible;
+            }
+
+            // every channel on and nothing sent: leave the original alone, and don't read the stems
             if (idle)
             {
                 foreach (var stem in _stems) stem.InStep = false;
@@ -259,14 +334,13 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             }
             _originalGain = gain;
 
-            var sending = _sendGain > 0f || sendTarget > 0f;
+            var delayUsed = false;
+            var reverbUsed = false;
 
             // each stem that is (or is becoming) audible or sent, read once at the same position
             foreach (var stem in _stems)
             {
-                var target = TargetGain(stem, mode);
-                var toSend = sending && stem.Type == StemType.Vocals;
-                if (stem.Gain == 0f && target == 0f && !toSend)
+                if (!stem.Audible)
                 {
                     stem.InStep = false;
                     continue;
@@ -274,12 +348,12 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
 
                 var data = stem.Read(startFrame, frames);
 
-                if (stem.Gain != 0f || target != 0f)
+                if (stem.Gain != 0f || stem.DryTarget != 0f)
                 {
                     gain = stem.Gain;
                     for (var f = 0; f < frames; f++)
                     {
-                        gain = Approach(gain, target, step);
+                        gain = Approach(gain, stem.DryTarget, step);
                         if (gain == 0f) continue;
                         var i = f * _channels;
                         var s = f * stem.Channels;
@@ -289,39 +363,54 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
                     stem.Gain = gain;
                 }
 
-                if (toSend) Send(send, data, stem.Channels, startFrame, frames, sendTarget);
+                if (stem.DelayGain != 0f || stem.DelayTarget != 0f)
+                {
+                    if (!delayUsed) _delayBus = Cleared(_delayBus, frames);
+                    delayUsed = true;
+                    stem.DelayGain = AddToBus(_delayBus, data, stem.Channels, frames, stem.DelayGain, stem.DelayTarget,
+                        1f / _sendRampFrames);
+                }
+
+                if (stem.ReverbGain != 0f || stem.ReverbTarget != 0f)
+                {
+                    if (!reverbUsed) _reverbBus = Cleared(_reverbBus, frames);
+                    reverbUsed = true;
+                    stem.ReverbGain = AddToBus(_reverbBus, data, stem.Channels, frames, stem.ReverbGain, stem.ReverbTarget,
+                        1f / _reverbRampFrames);
+                }
             }
 
-            if (!sending) _sendGain = 0f;
+            if (delayUsed) delaySend?.Write(startFrame, _delayBus, frames);
+            if (reverbUsed) reverbSend?.Write(startFrame, _reverbBus, frames);
 
             Marshal.Copy(_block, 0, buffer, samples);
         }
 
-        /// <summary>The vocals x the send level (ramping), as stereo, to the vocal send.</summary>
-        private void Send(VocalSend send, float[] vocals, int vocalChannels, long startFrame, int frames, float target)
+        private static float[] Cleared(float[] bus, int frames)
         {
-            if (send == null)
-            {
-                _sendGain = 0f;
-                return;
-            }
+            if (bus.Length < frames * 2) return new float[frames * 2];
+            Array.Clear(bus, 0, frames * 2);
+            return bus;
+        }
 
-            if (_send.Length < frames * 2) _send = new float[frames * 2];
-            var step = 1f / _sendRampFrames;
-            var gain = _sendGain;
+        /// <summary>
+        ///     Adds a stem × its send level (ramping towards the target) × the replay gain, as stereo, to a send bus.
+        ///     Returns the gain it ended on.
+        /// </summary>
+        private float AddToBus(float[] bus, float[] data, int stemChannels, int frames, float gain, float target, float step)
+        {
             var scale = _sendScale;
             for (var f = 0; f < frames; f++)
             {
                 gain = Approach(gain, target, step);
-                var s = f * vocalChannels;
-                var left = vocals[s];
-                var right = vocalChannels > 1 ? vocals[s + 1] : left;
-                _send[f * 2] = gain * scale * left;
-                _send[f * 2 + 1] = gain * scale * right;
+                if (gain == 0f) continue;
+                var s = f * stemChannels;
+                var left = data[s];
+                var right = stemChannels > 1 ? data[s + 1] : left;
+                bus[f * 2] += gain * scale * left;
+                bus[f * 2 + 1] += gain * scale * right;
             }
-            _sendGain = gain;
-
-            send.Write(startFrame, _send, frames);
+            return gain;
         }
 
         /// <summary>The stem's sample for one of the track's channels (a mono stem feeds every channel; a stereo
@@ -364,8 +453,25 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
 
             public int Channels { get; }
 
-            /// <summary>The gain the last block ended on (DSP thread only).</summary>
+            /// <summary>The dry gain the last block ended on (DSP thread only).</summary>
             public float Gain { get; set; }
+
+            /// <summary>The delay send gain the last block ended on (DSP thread only).</summary>
+            public float DelayGain { get; set; }
+
+            /// <summary>The reverb send gain the last block ended on (DSP thread only).</summary>
+            public float ReverbGain { get; set; }
+
+            // what this block is heading for (DSP thread only)
+            public float DryTarget { get; set; }
+
+            public float DelayTarget { get; set; }
+
+            public float ReverbTarget { get; set; }
+
+            /// <summary>Heard or sent now, or about to be: it has to be read this block.</summary>
+            public bool Audible => Gain != 0f || DryTarget != 0f || DelayGain != 0f || DelayTarget != 0f ||
+                                   ReverbGain != 0f || ReverbTarget != 0f;
 
             /// <summary>False once the stem has skipped blocks, so the next read seeks first.</summary>
             public bool InStep

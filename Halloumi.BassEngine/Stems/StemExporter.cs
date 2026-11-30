@@ -35,7 +35,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
 
             Directory.CreateDirectory(folder);
             var files = new List<string>();
-            foreach (var type in StemLibrary.AllTypes)
+            foreach (var type in status.Types)
             {
                 var target = GetExportFile(folder, artist, title, type);
                 var temp = target + ".exporting";

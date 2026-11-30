@@ -96,7 +96,7 @@ These files legitimately bypass `ShufflerApplication` and should not be "fixed":
 | `AutomationPlayer` | Playing back, saving, clearing and removing track FX and sample triggers |
 | `RawLooper` | Looping a section of a track on its own mixer |
 | `AudioDiagnostics` | Read-only glitch report (output buffer level, BASS CPU, what is playing); Help > Audio Diagnostics, Ctrl+Shift+D |
-| `StemPlayer` | Dub mode: switches the current track between Full and Instrumental. Each track's stems are mixed into its own audio by a `StemSet` DSP (`Halloumi.BassEngine/Stems/`). See docs/stems.md |
+| `StemPlayer` | Dub mode: the current track's dub channels (vocals, drums, bass, other), dropped in and out, with throws/pushes to the dub delay and reverb sends. Each track's stems are mixed into its own audio by a `StemSet` DSP (`Halloumi.BassEngine/Stems/`). See docs/stems.md |
 
 Supporting types: `TrackSyncs`/`TrackSyncType` (BASS position callbacks on a track), `SyncDispatcher` (each component registers handlers for its sync types with `syncs.On(...)`), `BackgroundQueue` (ordered worker for what sync handlers hand off), `TriggerRecorder` (automation being recorded), `VstPluginSlot`/`PluginChannel`.
 
@@ -107,7 +107,8 @@ Supporting types: `TrackSyncs`/`TrackSyncType` (BASS position callbacks on a tra
 ```
 Tracks (current, previous, next) ──► TrackMixer ──► splitter ──► SpeakerOutput / MonitorOutput
                                          └──► TrackSendMixer (muted until a send) ──► TrackSendFxMixer ──► SpeakerOutput
-Current track's vocals (StemSet DSP) ──► VocalSend queue ──► VocalSendMixer (vocal VST) ──► SpeakerOutput
+Current track's stems (StemSet DSP) ──► DelaySend queue  ──► DubDelayMixer (delay VST, bass cut)  ──► SpeakerOutput
+                                     └──► ReverbSend queue ──► DubReverbMixer (reverb VST, bass cut) ──► SpeakerOutput
 Samples  ──► SamplerMixer ──► splitter ──► SpeakerOutput / MonitorOutput
 RawLoop  ──► RawLoopMixer ──► splitter ──► SpeakerOutput / MonitorOutput
 ```
@@ -166,6 +167,7 @@ Detailed docs are in `docs/`:
 - [docs/workflows.md](docs/workflows.md) — key user workflows end-to-end
 - [docs/settings.md](docs/settings.md) — settings reference
 - [docs/mixer-waveform.md](docs/mixer-waveform.md) — the Mixer view's waveform strip: moving the coming mix's fades in whole sections (manual mix mode), kept as part of the extended mix
-- [docs/stems.md](docs/stems.md) — dub mode: pre-rendered vocal/instrumental stems for the current track (Full ⇄ Instrumental, vocal FX send); design and build steps
+- [docs/stems.md](docs/stems.md) — dub mode: pre-rendered stems (vocals, instrumental, drums, bass, other) for the current track as four dub channels with delay throws/pushes and reverb sends; design and build steps
+- [docs/loop-stems.md](docs/loop-stems.md) — design (not built): loop samples rendered onto a per-track tempo map as extra dub channels (Perc 1/2, Extra 1/2); loops picked from CastingCouch's sample database
 - [docs/replay-gain.md](docs/replay-gain.md) — ReplayGain 2.0: measured and tagged when Shuffler Details first opens a track; played at tag + 6 dB preamp
 - [docs/fade-suggestions.md](docs/fade-suggestions.md) — how fade positions are suggested, and the harness (`tools/fade-eval/`) that scores them against hand-set fades

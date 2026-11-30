@@ -1,15 +1,24 @@
 """Halloumi Shuffler stem separation (docs/stems.md, step 5).
 
-Splits one track into vocals and instrumental with BS-Roformer, the vocal model TalentScout uses, through the
-audio-separator package. Shuffler runs it with the Python of TalentScout's separator environment
-(%LOCALAPPDATA%\\TalentScout\\separator, made by TalentScout's tools\\setup-separator.ps1):
+Two stages, either or both, through the audio-separator package (the models TalentScout uses):
 
-  python -I -u separate_stems.py --input track.wav --vocals v.wav --instrumental i.wav --models <dir> [--bin <dir>] [--preset general|rock]
+  1. vocals / instrumental: BS-Roformer (--preset general) or RiffForge (--preset rock), on the input;
+  2. drums / bass / other: htdemucs_ft on the instrumental: the one stage 1 has just made or, without stage 1, the
+     input itself (an instrumental stem already in the library: "split existing stems").
 
-The input is the track as Shuffler plays it (decoded by BASS, 32-bit float WAV), so the stems line up with it from
-the first sample. Both outputs are written as 32-bit float WAVs at the input's sample rate and length, and scaled so
-vocals + instrumental match the input's level (audio-separator scales loud tracks down). Progress and errors go to
-stderr; the exit code is 0 on success.
+Shuffler runs it with the Python of TalentScout's separator environment (%LOCALAPPDATA%\\TalentScout\\separator,
+made by TalentScout's tools\\setup-separator.ps1):
+
+  python -I -u separate_stems.py --input track.wav --models <dir> [--bin <dir>] [--preset general|rock]
+      [--vocals v.wav --instrumental i.wav] [--drums d.wav --bass b.wav --other o.wav]
+
+The input is decoded by BASS (32-bit float WAV), so the stems line up with it from the first sample. Every output is a
+32-bit float WAV at the input's sample rate and length:
+  - vocals + instrumental are scaled to match the input's level (audio-separator scales loud tracks down);
+  - drums and bass are scaled to match the instrumental, and other is the instrumental minus drums and bass, so
+    drums + bass + other is exactly the instrumental. Shuffler switches between the instrumental and the three stems
+    while playing, so they must add up. (The vocals Demucs finds in an instrumental are bleed; they end up in other.)
+Progress and errors go to stderr; the exit code is 0 on success.
 """
 import argparse
 import logging
@@ -25,6 +34,7 @@ PRESETS = {
     "rock": dict(file="mbr_inst_rifforge_meskvlla33.ckpt", yaml="mbr_inst_rifforge_meskvlla33_config.yaml",
                  name="RiffForge"),
 }
+DEMUCS_MODEL = "htdemucs_ft.yaml"
 MODEL_RATE = 44100
 
 # as TalentScout: half precision (identical to -130 dB, faster); overlap 4, the model's own (2 was about twice as
@@ -71,15 +81,71 @@ def fit_length(data, frames):
     return np.pad(data, ((0, frames - len(data)), (0, 0)))
 
 
+def make_separator(work_dir, model_dir, options):
+    from audio_separator.separator import Separator
+
+    return Separator(output_dir=work_dir, model_file_dir=model_dir, use_soundfile=True, normalization_threshold=1.0,
+                     sample_rate=MODEL_RATE, log_level=logging.WARNING, **options)
+
+
+def run_model(separator, work_dir, input_file, rate, frames, channels):
+    """Separates one file; returns {stem name (lower case): float32 frames x channels} at the input's rate and
+    length."""
+    import numpy as np
+    import soundfile as sf
+
+    files = separator.separate(input_file)
+    stems = {}
+    for name in files:
+        path = name if os.path.isabs(name) else os.path.join(work_dir, name)
+        data, stem_rate = sf.read(path, dtype="float32", always_2d=True)
+        os.remove(path)
+        stem = os.path.basename(path).split("_(")[1].split(")")[0].lower()
+        data = fit_length(resample(data, stem_rate, rate), frames)
+        if data.shape[1] != channels:
+            data = np.repeat(data[:, :1], channels, axis=1) if data.shape[1] == 1 else data[:, :channels]
+        stems[stem] = data
+    return stems
+
+
+def best_scale(parts, target):
+    """The scale that makes the sum of the parts closest to the target (least squares)."""
+    import numpy as np
+
+    total = sum(p.astype("float64") for p in parts)
+    power = float(np.sum(total ** 2))
+    return float(np.sum(total * target.astype("float64")) / power) if power > 0 else 1.0
+
+
+def write(data, rate, target):
+    import soundfile as sf
+
+    tmp = target + ".tmp.wav"
+    sf.write(tmp, data, rate, subtype="FLOAT", format="WAV")
+    os.replace(tmp, target)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True)
-    parser.add_argument("--vocals", required=True)
-    parser.add_argument("--instrumental", required=True)
+    parser.add_argument("--vocals")
+    parser.add_argument("--instrumental")
+    parser.add_argument("--drums")
+    parser.add_argument("--bass")
+    parser.add_argument("--other")
     parser.add_argument("--models", required=True, help="folder holding the model files")
     parser.add_argument("--bin", help="folder to add to PATH (holds ffmpeg.exe)")
-    parser.add_argument("--preset", choices=sorted(PRESETS), default="general", help="separation model preset")
+    parser.add_argument("--preset", choices=sorted(PRESETS), default="general", help="vocal separation model preset")
     args = parser.parse_args()
+
+    vocal_stage = bool(args.vocals or args.instrumental)
+    demucs_stage = bool(args.drums or args.bass or args.other)
+    if vocal_stage and not (args.vocals and args.instrumental):
+        parser.error("--vocals and --instrumental go together")
+    if demucs_stage and not (args.drums and args.bass and args.other):
+        parser.error("--drums, --bass and --other go together")
+    if not vocal_stage and not demucs_stage:
+        parser.error("nothing to make")
 
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if args.bin:
@@ -87,49 +153,57 @@ def main():
 
     work_dir = tempfile.mkdtemp(prefix="halloumi-stems-")
     try:
-        import numpy as np
         import soundfile as sf
-        from audio_separator.separator import Separator
 
         started = time.perf_counter()
         mix, rate = sf.read(args.input, dtype="float32", always_2d=True)
-        frames = len(mix)
-        log.info("input: %d frames at %d Hz, %d channels", frames, rate, mix.shape[1])
+        frames, channels = len(mix), mix.shape[1]
+        log.info("input: %d frames at %d Hz, %d channels", frames, rate, channels)
 
-        spec = PRESETS[args.preset]
-        separator = Separator(output_dir=work_dir, model_file_dir=args.models, use_soundfile=True,
-                              normalization_threshold=1.0, sample_rate=MODEL_RATE, log_level=logging.WARNING,
-                              **ROFORMER_PARAMS)
-        if "yaml" in spec:
-            register_custom(separator, args.models, spec)
-        separator.load_model(spec["file"])
-        log.info("model %s (%s) loaded in %.1fs", args.preset, spec["file"], time.perf_counter() - started)
+        instrumental = mix  # without the vocal stage, the input is the instrumental
+        if vocal_stage:
+            spec = PRESETS[args.preset]
+            separator = make_separator(work_dir, args.models, ROFORMER_PARAMS)
+            if "yaml" in spec:
+                register_custom(separator, args.models, spec)
+            separator.load_model(spec["file"])
+            log.info("model %s (%s) loaded in %.1fs", args.preset, spec["file"], time.perf_counter() - started)
 
-        files = separator.separate(args.input)
-        stems = {}
-        for name in files:
-            path = name if os.path.isabs(name) else os.path.join(work_dir, name)
-            data, stem_rate = sf.read(path, dtype="float32", always_2d=True)
-            stem = os.path.basename(path).split("_(")[1].split(")")[0].lower()
-            data = fit_length(resample(data, stem_rate, rate), frames)
-            if data.shape[1] != mix.shape[1]:
-                data = np.repeat(data[:, :1], mix.shape[1], axis=1) if data.shape[1] == 1 else data[:, :mix.shape[1]]
-            stems[stem] = data
-        log.info("separated in %.1fs: %s", time.perf_counter() - started, ", ".join(sorted(stems)))
+            stems = run_model(separator, work_dir, args.input, rate, frames, channels)
+            log.info("separated in %.1fs: %s", time.perf_counter() - started, ", ".join(sorted(stems)))
+            if "vocals" not in stems or "instrumental" not in stems:
+                raise RuntimeError("the model gave %s, not vocals and instrumental" % ", ".join(sorted(stems)))
 
-        if "vocals" not in stems or "instrumental" not in stems:
-            raise RuntimeError("the model gave %s, not vocals and instrumental" % ", ".join(sorted(stems)))
+            # back to the input's level: the scale that makes vocals + instrumental closest to the input
+            scale = best_scale([stems["vocals"], stems["instrumental"]], mix)
+            log.info("level correction: x%.4f", scale)
+            instrumental = stems["instrumental"] * scale
+            write(stems["vocals"] * scale, rate, args.vocals)
+            write(instrumental, rate, args.instrumental)
+            del separator
 
-        # back to the input's level: the scale that makes vocals + instrumental closest to the input
-        total = stems["vocals"] + stems["instrumental"]
-        power = float(np.sum(total.astype("float64") ** 2))
-        scale = float(np.sum(total.astype("float64") * mix.astype("float64")) / power) if power > 0 else 1.0
-        log.info("level correction: x%.4f", scale)
+        if demucs_stage:
+            demucs_input = args.input
+            if vocal_stage:
+                demucs_input = os.path.join(work_dir, "instrumental.wav")
+                sf.write(demucs_input, instrumental, rate, subtype="FLOAT", format="WAV")
 
-        for stem, target in (("vocals", args.vocals), ("instrumental", args.instrumental)):
-            tmp = target + ".tmp.wav"
-            sf.write(tmp, stems[stem] * scale, rate, subtype="FLOAT", format="WAV")
-            os.replace(tmp, target)
+            separator = make_separator(work_dir, args.models, {})
+            separator.load_model(DEMUCS_MODEL)
+            log.info("model %s loaded", DEMUCS_MODEL)
+            stems = run_model(separator, work_dir, demucs_input, rate, frames, channels)
+            log.info("split in %.1fs: %s", time.perf_counter() - started, ", ".join(sorted(stems)))
+            if "drums" not in stems or "bass" not in stems:
+                raise RuntimeError("the model gave %s, not drums and bass" % ", ".join(sorted(stems)))
+
+            # drums and bass at the instrumental's level; other is the rest, so the three add up to it exactly
+            scale = best_scale(list(stems.values()), instrumental)
+            log.info("level correction: x%.4f", scale)
+            drums = stems["drums"] * scale
+            bass = stems["bass"] * scale
+            write(drums, rate, args.drums)
+            write(bass, rate, args.bass)
+            write(instrumental - drums - bass, rate, args.other)
 
         log.info("done in %.1fs", time.perf_counter() - started)
         return 0

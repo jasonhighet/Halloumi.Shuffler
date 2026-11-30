@@ -71,6 +71,7 @@
             colTrackRank = new System.Windows.Forms.DataGridViewTextBoxColumn();
             colTrackKey = new System.Windows.Forms.DataGridViewTextBoxColumn();
             colKeyDiff = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colStems = new System.Windows.Forms.DataGridViewTextBoxColumn();
             linLine = new Halloumi.Common.Windows.Controls.BeveledLine();
             pnlButtons = new Halloumi.Common.Windows.Controls.Panel();
             flpLeft = new System.Windows.Forms.FlowLayoutPanel();
@@ -346,7 +347,7 @@
             dataGridViewCellStyle1.BackColor = System.Drawing.Color.WhiteSmoke;
             grdPlaylist.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle1;
             grdPlaylist.ColumnHeadersHeight = 44;
-            grdPlaylist.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { colTrack, colLength, colEndBPM, colMix, colTrackRank, colTrackKey, colKeyDiff });
+            grdPlaylist.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { colTrack, colLength, colEndBPM, colMix, colTrackRank, colTrackKey, colKeyDiff, colStems });
             grdPlaylist.ContextMenuStrip = mnuTrack;
             grdPlaylist.Dock = System.Windows.Forms.DockStyle.Fill;
             grdPlaylist.HideOuterBorders = true;
@@ -443,7 +444,18 @@
             colKeyDiff.Name = "colKeyDiff";
             colKeyDiff.ReadOnly = true;
             colKeyDiff.Width = 127;
-            // 
+            //
+            // colStems
+            //
+            colStems.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
+            colStems.DataPropertyName = "Stems";
+            colStems.HeaderText = "Stems";
+            colStems.MinimumWidth = 9;
+            colStems.Name = "colStems";
+            colStems.ReadOnly = true;
+            colStems.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            colStems.Width = 90;
+            //
             // linLine
             // 
             linLine.Dock = System.Windows.Forms.DockStyle.Bottom;
@@ -661,5 +673,6 @@
         private System.Windows.Forms.DataGridViewTextBoxColumn colTrackRank;
         private System.Windows.Forms.DataGridViewTextBoxColumn colTrackKey;
         private System.Windows.Forms.DataGridViewTextBoxColumn colKeyDiff;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colStems;
     }
 }

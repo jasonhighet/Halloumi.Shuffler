@@ -26,16 +26,13 @@ namespace Halloumi.Shuffler.Controls
             this.rdbDelay6 = new ComponentFactory.Krypton.Toolkit.KryptonRadioButton();
             this.rdbDelay4 = new ComponentFactory.Krypton.Toolkit.KryptonRadioButton();
             this.rdbDelayNone = new ComponentFactory.Krypton.Toolkit.KryptonRadioButton();
-            this.flpButtons = new System.Windows.Forms.FlowLayoutPanel();
-            this.btnFull = new ComponentFactory.Krypton.Toolkit.KryptonCheckButton();
-            this.btnInstrumental = new ComponentFactory.Krypton.Toolkit.KryptonCheckButton();
-            this.btnVocalFx = new ComponentFactory.Krypton.Toolkit.KryptonCheckButton();
+            this.tblChannels = new System.Windows.Forms.TableLayoutPanel();
             this.linHeader = new ComponentFactory.Krypton.Toolkit.KryptonBorderEdge();
             this.pnlHeader = new ComponentFactory.Krypton.Toolkit.KryptonPanel();
             this.lblHeader = new ComponentFactory.Krypton.Toolkit.KryptonLabel();
             this.pnlStems.SuspendLayout();
             this.flpDelay.SuspendLayout();
-            this.flpButtons.SuspendLayout();
+            this.tblChannels.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.pnlHeader)).BeginInit();
             this.pnlHeader.SuspendLayout();
             this.SuspendLayout();
@@ -46,7 +43,7 @@ namespace Halloumi.Shuffler.Controls
             this.pnlStems.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             this.pnlStems.Controls.Add(this.lblStatus);
             this.pnlStems.Controls.Add(this.flpDelay);
-            this.pnlStems.Controls.Add(this.flpButtons);
+            this.pnlStems.Controls.Add(this.tblChannels);
             this.pnlStems.Controls.Add(this.linHeader);
             this.pnlStems.Controls.Add(this.pnlHeader);
             this.pnlStems.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -54,7 +51,7 @@ namespace Halloumi.Shuffler.Controls
             this.pnlStems.Margin = new System.Windows.Forms.Padding(4);
             this.pnlStems.Name = "pnlStems";
             this.pnlStems.Padding = new System.Windows.Forms.Padding(1);
-            this.pnlStems.Size = new System.Drawing.Size(600, 150);
+            this.pnlStems.Size = new System.Drawing.Size(600, 290);
             this.pnlStems.TabIndex = 0;
             //
             // lblStatus
@@ -101,7 +98,7 @@ namespace Halloumi.Shuffler.Controls
             this.lblDelay.Size = new System.Drawing.Size(124, 28);
             this.lblDelay.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
             this.lblDelay.TabIndex = 0;
-            this.lblDelay.Text = "Vocal Delay:";
+            this.lblDelay.Text = "Delay:";
             this.lblDelay.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             //
             // rdbDelay1
@@ -182,51 +179,26 @@ namespace Halloumi.Shuffler.Controls
             this.rdbDelayNone.Values.Text = "None";
             this.rdbDelayNone.CheckedChanged += new System.EventHandler(this.rdbDelay_CheckedChanged);
             //
-            // flpButtons
+            // tblChannels
             //
-            this.flpButtons.BackColor = System.Drawing.Color.Transparent;
-            this.flpButtons.Controls.Add(this.btnFull);
-            this.flpButtons.Controls.Add(this.btnInstrumental);
-            this.flpButtons.Controls.Add(this.btnVocalFx);
-            this.flpButtons.Dock = System.Windows.Forms.DockStyle.Top;
-            this.flpButtons.Location = new System.Drawing.Point(1, 29);
-            this.flpButtons.Margin = new System.Windows.Forms.Padding(4);
-            this.flpButtons.Name = "flpButtons";
-            this.flpButtons.Padding = new System.Windows.Forms.Padding(6, 6, 6, 0);
-            this.flpButtons.Size = new System.Drawing.Size(596, 53);
-            this.flpButtons.TabIndex = 2;
-            this.flpButtons.WrapContents = false;
-            //
-            // btnFull
-            //
-            this.btnFull.Location = new System.Drawing.Point(10, 10);
-            this.btnFull.Margin = new System.Windows.Forms.Padding(4);
-            this.btnFull.Name = "btnFull";
-            this.btnFull.Size = new System.Drawing.Size(140, 38);
-            this.btnFull.TabIndex = 0;
-            this.btnFull.Values.Text = "Full";
-            this.btnFull.Click += new System.EventHandler(this.btnFull_Click);
-            //
-            // btnInstrumental
-            //
-            this.btnInstrumental.Location = new System.Drawing.Point(158, 10);
-            this.btnInstrumental.Margin = new System.Windows.Forms.Padding(4);
-            this.btnInstrumental.Name = "btnInstrumental";
-            this.btnInstrumental.Size = new System.Drawing.Size(140, 38);
-            this.btnInstrumental.TabIndex = 1;
-            this.btnInstrumental.Values.Text = "Instrumental";
-            this.btnInstrumental.Click += new System.EventHandler(this.btnInstrumental_Click);
-            //
-            // btnVocalFx
-            //
-            this.btnVocalFx.Location = new System.Drawing.Point(326, 10);
-            this.btnVocalFx.Margin = new System.Windows.Forms.Padding(24, 4, 4, 4);
-            this.btnVocalFx.Name = "btnVocalFx";
-            this.btnVocalFx.Size = new System.Drawing.Size(171, 38);
-            this.btnVocalFx.TabIndex = 2;
-            this.btnVocalFx.Values.Text = "Vocal FX";
-            this.btnVocalFx.MouseDown += new System.Windows.Forms.MouseEventHandler(this.btnVocalFx_MouseDown);
-            this.btnVocalFx.MouseUp += new System.Windows.Forms.MouseEventHandler(this.btnVocalFx_MouseUp);
+            this.tblChannels.BackColor = System.Drawing.Color.Transparent;
+            this.tblChannels.ColumnCount = 4;
+            this.tblChannels.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 118F));
+            this.tblChannels.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 98F));
+            this.tblChannels.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.tblChannels.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.tblChannels.Dock = System.Windows.Forms.DockStyle.Top;
+            this.tblChannels.Location = new System.Drawing.Point(1, 29);
+            this.tblChannels.Margin = new System.Windows.Forms.Padding(4);
+            this.tblChannels.Name = "tblChannels";
+            this.tblChannels.Padding = new System.Windows.Forms.Padding(6, 6, 6, 0);
+            this.tblChannels.RowCount = 4;
+            this.tblChannels.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
+            this.tblChannels.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
+            this.tblChannels.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
+            this.tblChannels.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
+            this.tblChannels.Size = new System.Drawing.Size(596, 158);
+            this.tblChannels.TabIndex = 2;
             //
             // linHeader
             //
@@ -266,10 +238,10 @@ namespace Halloumi.Shuffler.Controls
             this.Controls.Add(this.pnlStems);
             this.Margin = new System.Windows.Forms.Padding(4);
             this.Name = "StemsControl";
-            this.Size = new System.Drawing.Size(600, 150);
+            this.Size = new System.Drawing.Size(600, 290);
             this.pnlStems.ResumeLayout(false);
             this.flpDelay.ResumeLayout(false);
-            this.flpButtons.ResumeLayout(false);
+            this.tblChannels.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.pnlHeader)).EndInit();
             this.pnlHeader.ResumeLayout(false);
             this.pnlHeader.PerformLayout();
@@ -280,10 +252,7 @@ namespace Halloumi.Shuffler.Controls
         #endregion
 
         private Halloumi.Common.Windows.Controls.Panel pnlStems;
-        private System.Windows.Forms.FlowLayoutPanel flpButtons;
-        private ComponentFactory.Krypton.Toolkit.KryptonCheckButton btnFull;
-        private ComponentFactory.Krypton.Toolkit.KryptonCheckButton btnInstrumental;
-        private ComponentFactory.Krypton.Toolkit.KryptonCheckButton btnVocalFx;
+        private System.Windows.Forms.TableLayoutPanel tblChannels;
         private System.Windows.Forms.FlowLayoutPanel flpDelay;
         private Halloumi.Common.Windows.Controls.Label lblDelay;
         private ComponentFactory.Krypton.Toolkit.KryptonRadioButton rdbDelay1;

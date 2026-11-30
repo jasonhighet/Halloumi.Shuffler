@@ -62,9 +62,10 @@ namespace Halloumi.Shuffler.Controls
                 FrmCreateStems.ExportStems(FindForm(), ShufflerApplication, GetSelectedTracks().Select(t => t.Filename));
             mnuTrack.Items.Insert(mnuTrack.Items.IndexOf(mnuCreateStems) + 1, mnuExportStems);
 
-            mnuTrack.Opening += (s, e) => // one run at a time
+            mnuTrack.Opening += (s, e) => // one run at a time: Create Stems adds to the open one
             {
-                mnuCreateStems.Enabled = !FrmCreateStems.IsRunning;
+                mnuCreateStems.Text = FrmCreateStems.IsRunning ? "Add to Create &Stems" : "Create &Stems...";
+                mnuCreateStems.Enabled = FrmCreateStems.CanCreateStems;
                 mnuExportStems.Enabled = !FrmCreateStems.IsRunning;
             };
             mnuTrack.Opening += mnuTrack_Opening;
@@ -280,6 +281,12 @@ namespace Halloumi.Shuffler.Controls
             {
                 e.Value = trackModel.KeyRankDescription;
             }
+            else if (e.ColumnIndex == 7)
+            {
+                if (trackModel.Stems == null)
+                    trackModel.Stems = ShufflerApplication.GetStemsDescription(trackModel.Track);
+                e.Value = trackModel.Stems;
+            }
         }
 
         private TrackModel GetTrackModelByIndex(int index)
@@ -382,6 +389,21 @@ namespace Halloumi.Shuffler.Controls
             ShufflerApplication.OnFadeEnded += Application_OnFadeEnded;
             ShufflerApplication.OnMixRankChanged += Application_OnMixRankChanged;
             ShufflerApplication.OnTrackMetadataChanged += Application_OnTrackMetadataChanged;
+            ShufflerApplication.OnStemsChanged += Application_OnStemsChanged;
+        }
+
+        /// <summary>Stems were created or split: look the Stems column up again.</summary>
+        private void Application_OnStemsChanged(object sender, EventArgs e)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new MethodInvoker(() => Application_OnStemsChanged(sender, e)));
+                return;
+            }
+
+            if (TrackModels == null) return;
+            foreach (var model in TrackModels) model.Stems = null;
+            grdPlaylist.InvalidateColumn(colStems.Index);
         }
 
         private void Application_OnTrackMetadataChanged(object sender, TrackMetadataChangedEventArgs e)
@@ -1135,7 +1157,13 @@ namespace Halloumi.Shuffler.Controls
                 MixRankDescription = "";
                 KeyRankDescription = "";
                 Key = KeyHelper.GetDisplayKey(track.Key);
+                Track = track;
             }
+
+            public Track Track { get; }
+
+            /// <summary>Which stems the track has ("", "Instrumental", "Split"); null until first shown.</summary>
+            public string Stems { get; set; }
 
             public string Description { get; }
 

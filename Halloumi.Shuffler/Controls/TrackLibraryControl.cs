@@ -72,9 +72,10 @@ namespace Halloumi.Shuffler.Controls
                 FrmCreateStems.ExportStems(FindForm(), ShufflerApplication, GetSelectedTracks().Select(t => t.Filename));
             mnuTrack.Items.Insert(mnuTrack.Items.IndexOf(mnuCreateStems) + 1, mnuExportStems);
 
-            mnuTrack.Opening += (s, e) => // one run at a time
+            mnuTrack.Opening += (s, e) => // one run at a time: Create Stems adds to the open one
             {
-                mnuCreateStems.Enabled = !FrmCreateStems.IsRunning;
+                mnuCreateStems.Text = FrmCreateStems.IsRunning ? "Add to Create &Stems" : "Create &Stems...";
+                mnuCreateStems.Enabled = FrmCreateStems.CanCreateStems;
                 mnuExportStems.Enabled = !FrmCreateStems.IsRunning;
             };
 
@@ -369,6 +370,21 @@ namespace Halloumi.Shuffler.Controls
             trackDetails.DisplayTrackDetails(null);
 
             ShufflerApplication.OnTrackMetadataChanged += Application_OnTrackMetadataChanged;
+            ShufflerApplication.OnStemsChanged += Application_OnStemsChanged;
+        }
+
+        /// <summary>Stems were created or split: look the Stems column up again.</summary>
+        private void Application_OnStemsChanged(object sender, EventArgs e)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new MethodInvoker(() => Application_OnStemsChanged(sender, e)));
+                return;
+            }
+
+            if (TrackModels == null) return;
+            foreach (var model in TrackModels) model.Stems = null;
+            grdTracks.InvalidateColumn(colStems.Index);
         }
 
         private void Application_OnTrackMetadataChanged(object sender, TrackMetadataChangedEventArgs e)
@@ -700,6 +716,12 @@ namespace Halloumi.Shuffler.Controls
             else if (e.ColumnIndex == 13)
             {
                 e.Value = trackModel.DateShuffledFormatted;
+            }
+            else if (e.ColumnIndex == 14)
+            {
+                if (trackModel.Stems == null)
+                    trackModel.Stems = ShufflerApplication.GetStemsDescription(trackModel.Track);
+                e.Value = trackModel.Stems;
             }
         }
 
@@ -1957,6 +1979,9 @@ namespace Halloumi.Shuffler.Controls
             public string RankDescription { get; }
 
             public string Key { get; }
+
+            /// <summary>Which stems the track has ("", "Instrumental", "Split"); null until first shown.</summary>
+            public string Stems { get; set; }
         }
 
         /// <summary>

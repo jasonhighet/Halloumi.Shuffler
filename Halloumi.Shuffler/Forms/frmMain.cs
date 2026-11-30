@@ -68,14 +68,6 @@ namespace Halloumi.Shuffler.Forms
             AddUnrankedBpmVarianceMenu();
             AddAudioDiagnosticsMenu();
 
-            mnuWinampDSPConfig.Click += mnuWinampDSPConfig_Click;
-            mnuVSTPluginConfig.Click += mnuVSTPluginConfig_Click;
-            mnuSamplerVSTPluginConfig.Click += mnuSamplerVSTPluginConfig_Click;
-            mnuTrackVSTPluginConfig.Click += mnuTrackVSTPluginConfig_Click;
-            mnuSamplerVSTPluginConfig2.Click += mnuSamplerVSTPluginConfig2_Click;
-            mnuTrackFXVSTPluginConfig.Click += mnuTrackFXVSTPluginConfig_Click;
-            mnuTrackFXVSTPluginConfig2.Click += mnuTrackFXVSTPluginConfig2_Click;
-
             mnuViewLibrary.Click += mnuViewLibrary_Click;
             mnuViewMixer.Click += mnuViewMixer_Click;
             mnuViewPlaylist.Click += mnuViewPlaylist_Click;
@@ -447,69 +439,6 @@ namespace Halloumi.Shuffler.Forms
             StepTimer.Shutdown.Mark(unload.IsCompleted ? "WinAmp plug-in stopped" : "WinAmp plug-in stop gave up after 5 s");
 
             _application.Unload();
-        }
-
-        /// <summary>
-        ///     Handles the Click event of the mnuVSTPluginConfig control.
-        /// </summary>
-        private void mnuVSTPluginConfig_Click(object sender, EventArgs e)
-        {
-            var plugin = _application.BassPlayer.MainVstPlugin;
-            if (plugin == null) ShowPluginsForm(); else PluginHelper.ShowVstPluginConfig(plugin);
-        }
-
-        /// <summary>
-        ///     Handles the Click event of the mnuWinampDSPConfig control.
-        /// </summary>
-        private void mnuWinampDSPConfig_Click(object sender, EventArgs e)
-        {
-            var plugin = _application.BassPlayer.WaPlugin;
-            if (plugin == null) ShowPluginsForm(); else PluginHelper.ShowWaPluginConfig(plugin);
-        }
-
-        /// <summary>
-        ///     Handles the Click event of the mnuSamplerVSTPluginConfig control.
-        /// </summary>
-        private void mnuSamplerVSTPluginConfig_Click(object sender, EventArgs e)
-        {
-            var plugin = _application.BassPlayer.SamplerVstPlugin;
-            if (plugin == null) ShowPluginsForm(); else PluginHelper.ShowVstPluginConfig(plugin);
-        }
-
-        /// <summary>
-        ///     Handles the Click event of the mnuTrackVSTPluginConfig control.
-        /// </summary>
-        private void mnuTrackVSTPluginConfig_Click(object sender, EventArgs e)
-        {
-            var plugin = _application.BassPlayer.TrackVstPlugin;
-            if (plugin == null) ShowPluginsForm(); else PluginHelper.ShowVstPluginConfig(plugin);
-        }
-
-        /// <summary>
-        ///     Handles the Click event of the mnuTrackFXVSTPluginConfig control.
-        /// </summary>
-        private void mnuTrackFXVSTPluginConfig_Click(object sender, EventArgs e)
-        {
-            var plugin = _application.BassPlayer.TrackSendFxVstPlugin;
-            if (plugin == null) ShowPluginsForm(); else PluginHelper.ShowVstPluginConfig(plugin);
-        }
-
-        /// <summary>
-        ///     Handles the Click event of the mnuTrackFXVSTPluginConfig control.
-        /// </summary>
-        private void mnuTrackFXVSTPluginConfig2_Click(object sender, EventArgs e)
-        {
-            var plugin = _application.BassPlayer.TrackSendFxVstPlugin2;
-            if (plugin == null) ShowPluginsForm(); else PluginHelper.ShowVstPluginConfig(plugin);
-        }
-
-        /// <summary>
-        ///     Handles the Click event of the mnuSamplerVSTPluginConfig2 control.
-        /// </summary>
-        private void mnuSamplerVSTPluginConfig2_Click(object sender, EventArgs e)
-        {
-            var plugin = _application.BassPlayer.SamplerVstPlugin2;
-            if (plugin == null) ShowPluginsForm(); else PluginHelper.ShowVstPluginConfig(plugin);
         }
 
         /// <summary>

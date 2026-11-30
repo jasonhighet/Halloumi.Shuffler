@@ -17,11 +17,56 @@ namespace Halloumi.Shuffler.Forms
     {
         private bool _binding;
 
+        private ComponentFactory.Krypton.Toolkit.KryptonNumericUpDown _dubReverbGain;
+
         public frmPluginSettings(BassPlayer bassPlayer)
         {
             InitializeComponent();
             BassPlayer = bassPlayer;
+            AddDubReverbGain();
             BindData();
+        }
+
+        /// <summary>
+        ///     The dub reverb's boost (dB), beside its plug-in list: a reverb at 100% wet is far quieter than the
+        ///     dry track. Heard straight away; saved with OK, and in Export.
+        /// </summary>
+        private void AddDubReverbGain()
+        {
+            _dubReverbGain = new ComponentFactory.Krypton.Toolkit.KryptonNumericUpDown
+            {
+                Dock = System.Windows.Forms.DockStyle.Right,
+                Minimum = 0,
+                Maximum = 24,
+                Width = 58
+            };
+            _dubReverbGain.ValueChanged += (sender, e) =>
+            {
+                if (!_binding) BassPlayer.DubReverbGain = (float)_dubReverbGain.Value;
+            };
+            var label = new Halloumi.Common.Windows.Controls.Label
+            {
+                AutoSize = true,
+                Dock = System.Windows.Forms.DockStyle.Right,
+                Font = new System.Drawing.Font("Segoe UI", 9F),
+                Padding = new System.Windows.Forms.Padding(8, 5, 4, 0),
+                Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption,
+                Text = "Gain (dB):"
+            };
+
+            // the list, then the gain on its right, in the list's cell
+            var cell = new System.Windows.Forms.Panel
+            {
+                BackColor = System.Drawing.Color.Transparent,
+                Dock = System.Windows.Forms.DockStyle.Fill,
+                Margin = cmbDubReverbVSTPlugins.Margin
+            };
+            tblMain.Controls.Remove(cmbDubReverbVSTPlugins);
+            cmbDubReverbVSTPlugins.Margin = new System.Windows.Forms.Padding(0);
+            cell.Controls.Add(cmbDubReverbVSTPlugins);
+            cell.Controls.Add(label);
+            cell.Controls.Add(_dubReverbGain);
+            tblMain.Controls.Add(cell, 1, 9);
         }
 
         private BassPlayer BassPlayer { get; }
@@ -96,15 +141,11 @@ namespace Halloumi.Shuffler.Forms
             }
         }
 
-        public string CurrentVocalSendVstPluginLocation
-        {
-            get
-            {
-                return BassPlayer.VocalSendVstPlugin == null
-                    ? ""
-                    : BassPlayer.VocalSendVstPlugin.Location;
-            }
-        }
+        public string CurrentDubDelayVstPluginLocation =>
+            BassPlayer.DubDelayVstPlugin == null ? "" : BassPlayer.DubDelayVstPlugin.Location;
+
+        public string CurrentDubReverbVstPluginLocation =>
+            BassPlayer.DubReverbVstPlugin == null ? "" : BassPlayer.DubReverbVstPlugin.Location;
 
         public string CurrentWaPluginLocation
         {
@@ -146,26 +187,40 @@ namespace Halloumi.Shuffler.Forms
             LoadSamplerVstPlugin2(cmbSamplerVSTPlugins2.SelectedValue.ToString());
         }
 
+        // the dub delay keeps the vocal send's control names (it was the vocal send before the dub channels)
         private void cmbVocalSendVSTPlugins_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (_binding) return;
             if (cmbVocalSendVSTPlugins.SelectedIndex == -1) return;
-            LoadVocalSendVstPlugin(cmbVocalSendVSTPlugins.SelectedValue.ToString());
+            LoadDubDelayVstPlugin(cmbVocalSendVSTPlugins.SelectedValue.ToString());
         }
 
         private void btnVocalSendVSTPluginConfig_Click(object sender, EventArgs e)
         {
-            if (BassPlayer.VocalSendVstPlugin == null) return;
-            PluginHelper.ShowVstPluginConfig(BassPlayer.VocalSendVstPlugin);
+            if (BassPlayer.DubDelayVstPlugin == null) return;
+            PluginHelper.ShowVstPluginConfig(BassPlayer.DubDelayVstPlugin);
         }
 
-        public void LoadVocalSendVstPlugin(string location)
+        private void cmbDubReverbVSTPlugins_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_binding) return;
+            if (cmbDubReverbVSTPlugins.SelectedIndex == -1) return;
+            LoadDubReverbVstPlugin(cmbDubReverbVSTPlugins.SelectedValue.ToString());
+        }
+
+        private void btnDubReverbVSTPluginConfig_Click(object sender, EventArgs e)
+        {
+            if (BassPlayer.DubReverbVstPlugin == null) return;
+            PluginHelper.ShowVstPluginConfig(BassPlayer.DubReverbVstPlugin);
+        }
+
+        public void LoadDubDelayVstPlugin(string location)
         {
             try
             {
-                if (location == CurrentVocalSendVstPluginLocation) return;
-                BassPlayer.ClearVocalSendVstPlugin();
-                if (location != "") BassPlayer.LoadVocalSendVstPlugin(location);
+                if (location == CurrentDubDelayVstPluginLocation) return;
+                BassPlayer.ClearDubDelayVstPlugin();
+                if (location != "") BassPlayer.LoadDubDelayVstPlugin(location);
             }
             catch (Exception e)
             {
@@ -173,7 +228,21 @@ namespace Halloumi.Shuffler.Forms
             }
         }
 
-        public void BindVocalSendVstPlugins()
+        public void LoadDubReverbVstPlugin(string location)
+        {
+            try
+            {
+                if (location == CurrentDubReverbVstPluginLocation) return;
+                BassPlayer.ClearDubReverbVstPlugin();
+                if (location != "") BassPlayer.LoadDubReverbVstPlugin(location);
+            }
+            catch (Exception e)
+            {
+                HandleException(e);
+            }
+        }
+
+        private void BindDubVstPlugins(ComponentFactory.Krypton.Toolkit.KryptonComboBox comboBox, string current)
         {
             var plugins = new List<VstPluginModel>
             {
@@ -190,18 +259,18 @@ namespace Halloumi.Shuffler.Forms
                     Name = plugin.Name
                 }));
 
-            cmbVocalSendVSTPlugins.DataSource = null;
-            cmbVocalSendVSTPlugins.Items.Clear();
-            cmbVocalSendVSTPlugins.DisplayMember = "Name";
-            cmbVocalSendVSTPlugins.ValueMember = "Location";
-            cmbVocalSendVSTPlugins.DataSource = plugins;
+            comboBox.DataSource = null;
+            comboBox.Items.Clear();
+            comboBox.DisplayMember = "Name";
+            comboBox.ValueMember = "Location";
+            comboBox.DataSource = plugins;
 
-            cmbVocalSendVSTPlugins.SelectedIndex = 0;
-            for (var i = 0; i < cmbVocalSendVSTPlugins.Items.Count; i++)
+            comboBox.SelectedIndex = 0;
+            for (var i = 0; i < comboBox.Items.Count; i++)
             {
-                var plugin = cmbVocalSendVSTPlugins.Items[i] as VstPluginModel;
-                if (plugin != null && plugin.Location != CurrentVocalSendVstPluginLocation) continue;
-                cmbVocalSendVSTPlugins.SelectedIndex = i;
+                var plugin = comboBox.Items[i] as VstPluginModel;
+                if (plugin != null && plugin.Location != current) continue;
+                comboBox.SelectedIndex = i;
                 break;
             }
         }
@@ -349,7 +418,9 @@ namespace Halloumi.Shuffler.Forms
             BindTrackVstPlugins();
             BindTrackFxvstPlugins();
             BindTrackFxvstPlugins2();
-            BindVocalSendVstPlugins();
+            BindDubVstPlugins(cmbVocalSendVSTPlugins, CurrentDubDelayVstPluginLocation);
+            BindDubVstPlugins(cmbDubReverbVSTPlugins, CurrentDubReverbVstPluginLocation);
+            _dubReverbGain.Value = Math.Max(0, Math.Min(24, (decimal)Math.Round(BassPlayer.DubReverbGain)));
 
             _binding = false;
         }
@@ -699,10 +770,15 @@ namespace Halloumi.Shuffler.Forms
                 trackFxVstPluginParameters2 = PluginHelper.GetVstPluginParameters(BassPlayer.TrackSendFxVstPlugin2);
             settings.TrackFxvstPlugin2Parameters = trackFxVstPluginParameters2;
 
-            settings.VocalSendVstPlugin = CurrentVocalSendVstPluginLocation;
-            settings.VocalSendVstPluginParameters = BassPlayer.VocalSendVstPlugin == null
+            settings.VocalSendVstPlugin = CurrentDubDelayVstPluginLocation;
+            settings.VocalSendVstPluginParameters = BassPlayer.DubDelayVstPlugin == null
                 ? ""
-                : PluginHelper.GetVstPluginParameters(BassPlayer.VocalSendVstPlugin);
+                : PluginHelper.GetVstPluginParameters(BassPlayer.DubDelayVstPlugin);
+            settings.DubReverbVstPlugin = CurrentDubReverbVstPluginLocation;
+            settings.DubReverbVstPluginParameters = BassPlayer.DubReverbVstPlugin == null
+                ? ""
+                : PluginHelper.GetVstPluginParameters(BassPlayer.DubReverbVstPlugin);
+            settings.DubReverbGain = (int)_dubReverbGain.Value;
 
             settings.Save();
             Close();
@@ -823,10 +899,15 @@ namespace Halloumi.Shuffler.Forms
                 trackFxVstPluginParameters2 = PluginHelper.GetVstPluginParameters(BassPlayer.TrackSendFxVstPlugin2);
             settings.TrackFxvstPlugin2Parameters = trackFxVstPluginParameters2;
 
-            settings.VocalSendVstPlugin = CurrentVocalSendVstPluginLocation;
-            settings.VocalSendVstPluginParameters = BassPlayer.VocalSendVstPlugin == null
+            settings.VocalSendVstPlugin = CurrentDubDelayVstPluginLocation;
+            settings.VocalSendVstPluginParameters = BassPlayer.DubDelayVstPlugin == null
                 ? ""
-                : PluginHelper.GetVstPluginParameters(BassPlayer.VocalSendVstPlugin);
+                : PluginHelper.GetVstPluginParameters(BassPlayer.DubDelayVstPlugin);
+            settings.DubReverbVstPlugin = CurrentDubReverbVstPluginLocation;
+            settings.DubReverbVstPluginParameters = BassPlayer.DubReverbVstPlugin == null
+                ? ""
+                : PluginHelper.GetVstPluginParameters(BassPlayer.DubReverbVstPlugin);
+            settings.DubReverbGain = (int)_dubReverbGain.Value;
 
             var filename = FileDialogHelper.SaveAs("Plugin Settings (*.PluginSettings.xml)|*.PluginSettings.xml", "");
             if (filename != "")
@@ -894,12 +975,20 @@ namespace Halloumi.Shuffler.Forms
                 PluginHelper.SetVstPluginParameters(BassPlayer.TrackSendFxVstPlugin2, settings.TrackFxvstPlugin2Parameters);
             }
 
-            var vocalSendVstPlugin = PluginHelper.FindVstPluginByLocation(settings.VocalSendVstPlugin);
-            if (vocalSendVstPlugin != null)
+            var dubDelayVstPlugin = PluginHelper.FindVstPluginByLocation(settings.VocalSendVstPlugin);
+            if (dubDelayVstPlugin != null)
             {
-                LoadVocalSendVstPlugin(vocalSendVstPlugin.Location);
-                PluginHelper.SetVstPluginParameters(BassPlayer.VocalSendVstPlugin, settings.VocalSendVstPluginParameters);
+                LoadDubDelayVstPlugin(dubDelayVstPlugin.Location);
+                PluginHelper.SetVstPluginParameters(BassPlayer.DubDelayVstPlugin, settings.VocalSendVstPluginParameters);
             }
+
+            var dubReverbVstPlugin = PluginHelper.FindVstPluginByLocation(settings.DubReverbVstPlugin);
+            if (dubReverbVstPlugin != null)
+            {
+                LoadDubReverbVstPlugin(dubReverbVstPlugin.Location);
+                PluginHelper.SetVstPluginParameters(BassPlayer.DubReverbVstPlugin, settings.DubReverbVstPluginParameters);
+            }
+            if (settings.DubReverbGain.HasValue) BassPlayer.DubReverbGain = settings.DubReverbGain.Value;
 
             BindData();
         }

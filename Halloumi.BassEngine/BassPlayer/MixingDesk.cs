@@ -10,7 +10,8 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
     ///     <code>
     ///     Tracks (current, previous, next) ──► TrackMixer ──► splitter ──► speaker / monitor
     ///                                               └► TrackSendMixer (muted until a send) ──► TrackSendFxMixer ──► speaker
-    ///     Current track's vocals (from its StemSet) ──► VocalSend ──► VocalSendMixer (vocal VST) ──► speaker
+    ///     Current track's stems (from its StemSet) ──► DelaySend  ──► DubDelayMixer (delay VST, bass cut) ──► speaker
+    ///                                              └► ReverbSend ──► DubReverbMixer (reverb VST, bass cut) ──► speaker
     ///     Samples       ──► SamplerMixer ──► splitter ──► speaker / monitor
     ///     Raw loop      ──► RawLoopMixer ──► splitter ──► speaker / monitor
     ///     </code>
@@ -41,11 +42,19 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             TrackSendFxMixer.SetVolume(80);
             SpeakerOutput.AddInputChannel(TrackSendFxMixer);
 
-            // vocal send (docs/stems.md): the current track's vocals, through their own plug-in, into the speakers
-            VocalSendMixer = new MixerChannel(bpmProvider);
-            VocalSendMixer.SetVolume(100);
-            SpeakerOutput.AddInputChannel(VocalSendMixer);
-            VocalSend = new Stems.VocalSend(TrackMixer, VocalSendMixer);
+            // dub sends (docs/stems.md): the current track's stems, through the dub delay and the dub reverb, into
+            // the speakers. The bass is cut on both, as on the sampler and the track FX send
+            DubDelayMixer = new MixerChannel(bpmProvider);
+            DubDelayMixer.CutBass();
+            DubDelayMixer.SetVolume(100);
+            SpeakerOutput.AddInputChannel(DubDelayMixer);
+            DelaySend = new Stems.StemSend(TrackMixer, DubDelayMixer);
+
+            DubReverbMixer = new MixerChannel(bpmProvider);
+            DubReverbMixer.CutBass();
+            DubReverbMixer.SetVolume(100);
+            SpeakerOutput.AddInputChannel(DubReverbMixer);
+            ReverbSend = new Stems.StemSend(TrackMixer, DubReverbMixer);
 
             // sampler (the sample player's output is added by Sampler)
             SamplerMixer = new MixerChannel(bpmProvider);
@@ -68,11 +77,17 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         public MixerChannel TrackSendFxMixer { get; }
 
-        /// <summary>The vocal send: the current track's vocals, through the vocal send plug-in, into the speakers.</summary>
-        public MixerChannel VocalSendMixer { get; }
+        /// <summary>The dub delay: the current track's sent stems, through the dub delay plug-in, into the speakers.</summary>
+        public MixerChannel DubDelayMixer { get; }
 
-        /// <summary>Carries the current track's vocals from its StemSet to <see cref="VocalSendMixer" />.</summary>
-        public Stems.VocalSend VocalSend { get; }
+        /// <summary>Carries the current track's delay sends from its StemSet to <see cref="DubDelayMixer" />.</summary>
+        public Stems.StemSend DelaySend { get; }
+
+        /// <summary>The dub reverb: the current track's sent stems, through the dub reverb plug-in, into the speakers.</summary>
+        public MixerChannel DubReverbMixer { get; }
+
+        /// <summary>Carries the current track's reverb sends from its StemSet to <see cref="DubReverbMixer" />.</summary>
+        public Stems.StemSend ReverbSend { get; }
 
         public MixerChannel SamplerMixer { get; }
 
@@ -126,13 +141,15 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         }
 
         /// <summary>
-        ///     Re-times the BPM-synced plug-ins (delays) on the track FX send and the sampler.
+        ///     Re-times the BPM-synced plug-ins (delays) on the track FX send, the sampler and the dub sends, and
+        ///     gives them the BPM as the host tempo.
         /// </summary>
         public void SetDelayByBpm()
         {
             TrackSendFxMixer.SetPluginBpm();
             SamplerMixer.SetPluginBpm();
-            VocalSendMixer.SetPluginBpm();
+            DubDelayMixer.SetPluginBpm();
+            DubReverbMixer.SetPluginBpm();
         }
 
         // ---------- plug-ins ----------
@@ -193,8 +210,10 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
                     return TrackMixer;
                 case PluginChannel.TrackSendFx:
                     return TrackSendFxMixer;
-                case PluginChannel.VocalSend:
-                    return VocalSendMixer;
+                case PluginChannel.DubDelay:
+                    return DubDelayMixer;
+                case PluginChannel.DubReverb:
+                    return DubReverbMixer;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(channel), channel, null);
             }

@@ -35,5 +35,12 @@
         public string VocalSendVstPlugin { get; set; }
 
         public string VocalSendVstPluginParameters { get; set; }
+
+        public string DubReverbVstPlugin { get; set; }
+
+        public string DubReverbVstPluginParameters { get; set; }
+
+        /// <summary>The dub reverb's boost in dB. Null in files exported before it existed: the current one is kept.</summary>
+        public int? DubReverbGain { get; set; }
     }
 }

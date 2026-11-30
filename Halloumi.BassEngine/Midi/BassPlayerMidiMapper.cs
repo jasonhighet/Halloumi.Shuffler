@@ -15,6 +15,26 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
         private readonly List<ControlMapping> _controlMappings;
         private readonly List<VstMapping> _vstMappings;
 
+        /// <summary>Dub channel send commands (held: the channel to the dub delay). VocalThrow is the old name, kept.</summary>
+        private static readonly Dictionary<string, Stems.StemType> StemSendCommands = new Dictionary<string, Stems.StemType>
+        {
+            { "VocalThrow", Stems.StemType.Vocals },
+            { "DrumPush", Stems.StemType.Drums },
+            { "OtherThrow", Stems.StemType.Other }
+        };
+
+        /// <summary>
+        ///     Dub channel on/off commands. ToggleInstrumental is the old name (drop the vocals out or back in), kept.
+        /// </summary>
+        private static readonly Dictionary<string, Stems.StemType> StemToggleCommands = new Dictionary<string, Stems.StemType>
+        {
+            { "ToggleInstrumental", Stems.StemType.Vocals },
+            { "ToggleVocals", Stems.StemType.Vocals },
+            { "ToggleDrums", Stems.StemType.Drums },
+            { "ToggleBass", Stems.StemType.Bass },
+            { "ToggleOther", Stems.StemType.Other }
+        };
+
         public BassPlayerMidiMapper(BassPlayer.BassPlayer bassPlayer, MidiManager midiManager)
         {
             _bassPlayer = bassPlayer;
@@ -70,8 +90,11 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
                     return _bassPlayer.MainVstPlugin;
                 case "MainVstPlugin2":
                     return _bassPlayer.MainVstPlugin2;
-                case "VocalSendVstPlugin":
-                    return _bassPlayer.VocalSendVstPlugin;
+                case "DubDelayVstPlugin":
+                case "VocalSendVstPlugin": // its name before the dub delay
+                    return _bassPlayer.DubDelayVstPlugin;
+                case "DubReverbVstPlugin":
+                    return _bassPlayer.DubReverbVstPlugin;
                 default:
                     return _bassPlayer.MainVstPlugin;
             }
@@ -163,20 +186,24 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
                 else
                     _bassPlayer.StopTrackFxSend();
             }
-            else if (controlMapping.CommandName == "VocalThrow")
+            else if (StemSendCommands.ContainsKey(controlMapping.CommandName))
             {
-                // stems (docs/stems.md): held = Full + the vocals to the vocal send; let go = Instrumental
+                // dub channels (docs/stems.md): held = the channel to the dub delay; let go = the send closes
+                // (after a throw, the channel drops out)
+                var channel = StemSendCommands[controlMapping.CommandName];
                 if (IsControlOn(midiValue, controlMapping))
-                    _bassPlayer.StartVocalThrow();
+                    _bassPlayer.StartStemSend(channel);
                 else
-                    _bassPlayer.EndVocalThrow();
+                    _bassPlayer.EndStemSend(channel);
             }
-            else if (controlMapping.CommandName == "ToggleInstrumental")
+            else if (StemToggleCommands.ContainsKey(controlMapping.CommandName))
             {
                 if (IsControlOn(midiValue, controlMapping))
-                    _bassPlayer.SetStemMode(_bassPlayer.StemMode == Stems.StemMode.Instrumental
-                        ? Stems.StemMode.Full
-                        : Stems.StemMode.Instrumental);
+                {
+                    var channel = StemToggleCommands[controlMapping.CommandName];
+                    var state = _bassPlayer.GetStemChannels().FirstOrDefault(x => x.Type == channel);
+                    if (state != null) _bassPlayer.SetStemChannelOn(channel, !state.On);
+                }
             }
             else if (controlMapping.CommandName == "FadeNow")
             {

@@ -102,6 +102,12 @@ namespace Halloumi.Shuffler
         public event EventHandler<TrackMetadataChangedEventArgs> OnTrackMetadataChanged;
 
         /// <summary>
+        /// Raised (on a worker thread) when stems have been created or split for a track, so lists showing which
+        /// tracks have stems can refresh.
+        /// </summary>
+        public event EventHandler OnStemsChanged;
+
+        /// <summary>
         /// Whether auto-generation is enabled.
         /// When true, ShufflerApplication checks the playlist track count on every fade
         /// end and fires <see cref="OnAutoGenerateRequired"/> when 5 or fewer tracks remain.
@@ -302,8 +308,15 @@ namespace Halloumi.Shuffler
             TryLoadPluginWithParams(s.TrackVstPlugin,      p => BassPlayer.LoadTracksVstPlugin(p, 0),     s.TrackVstPluginParameters,      () => BassPlayer.TrackVstPlugin);
             TryLoadPluginWithParams(s.TrackFxvstPlugin,    p => BassPlayer.LoadTrackSendFxvstPlugin(p, 0), s.TrackFxvstPluginParameters,   () => BassPlayer.TrackSendFxVstPlugin);
             TryLoadPluginWithParams(s.TrackFxvstPlugin2,   p => BassPlayer.LoadTrackSendFxvstPlugin(p, 1), s.TrackFxvstPlugin2Parameters,  () => BassPlayer.TrackSendFxVstPlugin2);
-            TryLoadPluginWithParams(s.VocalSendVstPlugin,  p => BassPlayer.LoadVocalSendVstPlugin(p),      s.VocalSendVstPluginParameters, () => BassPlayer.VocalSendVstPlugin);
-            BassPlayer.VocalSendDelayNotes = s.VocalSendDelayNotes;
+            TryLoadPluginWithParams(s.VocalSendVstPlugin,  p => BassPlayer.LoadDubDelayVstPlugin(p),       s.VocalSendVstPluginParameters, () => BassPlayer.DubDelayVstPlugin);
+            TryLoadPluginWithParams(s.DubReverbVstPlugin,  p => BassPlayer.LoadDubReverbVstPlugin(p),      s.DubReverbVstPluginParameters, () => BassPlayer.DubReverbVstPlugin);
+            BassPlayer.DubReverbGain = s.DubReverbGain;
+            BassPlayer.DubDelayNotes = s.VocalSendDelayNotes;
+            // after the plug-in's saved parameters, which include its feedback knob
+            if (s.DubDelayFeedback >= 0) BassPlayer.DubDelayFeedback = s.DubDelayFeedback / 100f;
+            BassPlayer.SetStemReverbLevel(StemType.Vocals, s.DubReverbVocals / 100f);
+            BassPlayer.SetStemReverbLevel(StemType.Drums, s.DubReverbDrums / 100f);
+            BassPlayer.SetStemReverbLevel(StemType.Other, s.DubReverbOther / 100f);
 
             BassPlayer.LimitSongLength = s.LimitSongLength;
             BassPlayer.SetMonitorVolume(s.MonitorVolume);
@@ -351,9 +364,11 @@ namespace Halloumi.Shuffler
             s.TrackFxvstPluginParameters  = SavePluginParams(BassPlayer.TrackSendFxVstPlugin);
             s.TrackFxvstPlugin2Parameters = SavePluginParams(BassPlayer.TrackSendFxVstPlugin2);
 
-            s.VocalSendVstPlugin           = SavePlugin(BassPlayer.VocalSendVstPlugin);
-            s.VocalSendVstPluginParameters = SavePluginParams(BassPlayer.VocalSendVstPlugin);
-            s.VocalSendDelayNotes          = BassPlayer.VocalSendDelayNotes;
+            s.VocalSendVstPlugin           = SavePlugin(BassPlayer.DubDelayVstPlugin);
+            s.VocalSendVstPluginParameters = SavePluginParams(BassPlayer.DubDelayVstPlugin);
+            s.VocalSendDelayNotes          = BassPlayer.DubDelayNotes;
+            s.DubReverbVstPlugin           = SavePlugin(BassPlayer.DubReverbVstPlugin);
+            s.DubReverbVstPluginParameters = SavePluginParams(BassPlayer.DubReverbVstPlugin);
 
             s.ShuffleAfterShuffling    = ShuffleAfterShuffling;
             s.Mono                     = Mono;
@@ -848,8 +863,42 @@ namespace Halloumi.Shuffler
         /// <summary>True if the track has any stems in the stems library (usable or not).</summary>
         public bool HasStems(string filename) => GetStemStatus(filename).Found.Count > 0;
 
-        /// <summary>Null if stems can be created on this machine for the chosen preset, otherwise why not.</summary>
-        public string WhyStemsCantBeCreated(StemPreset preset = StemPreset.General) => StemSeparator.WhyNotAvailable(preset);
+        /// <summary>
+        ///     Which stems the track has, for the library and playlist lists: "" (none), "Instrumental" (vocals and
+        ///     instrumental) or "Split" (drums, bass and other too). Quick: only checks which stem files are there.
+        /// </summary>
+        public string GetStemsDescription(Track track)
+        {
+            if (track == null) return "";
+            switch (StemLibrary.GetKind(track.Artist, track.Title))
+            {
+                case StemKind.Split: return "Split";
+                case StemKind.VocalsAndInstrumental: return "Instrumental";
+                default: return "";
+            }
+        }
+
+        /// <summary>
+        ///     Null if stems can be created on this machine for the chosen preset (and split into drums, bass and
+        ///     other, if asked), otherwise why not.
+        /// </summary>
+        public string WhyStemsCantBeCreated(StemPreset preset = StemPreset.General, bool split = false)
+            => StemSeparator.WhyNotAvailable(preset, split);
+
+        /// <summary>Null if existing vocal and instrumental stems can be split on this machine, otherwise why not.</summary>
+        public string WhyStemsCantBeSplit() => StemSeparator.WhySplitNotAvailable();
+
+        /// <summary>Gets or saves whether Create Stems last split the stems into drums, bass and other too.</summary>
+        public bool SplitStems
+        {
+            get => Settings.Default.SplitStems;
+            set
+            {
+                if (Settings.Default.SplitStems == value) return;
+                Settings.Default.SplitStems = value;
+                Settings.Default.Save();
+            }
+        }
 
         /// <summary>Gets or saves the last-used stem separation preset.</summary>
         public StemPreset StemPreset
@@ -891,18 +940,37 @@ namespace Halloumi.Shuffler
         }
 
         /// <summary>
-        ///     Splits the track into vocals and instrumental (through TalentScout's separator) and saves
-        ///     them in the stems library, replacing any it has. A minute or two on the GPU. Cancelling stops it and
-        ///     saves nothing.
+        ///     Splits the track into vocals and instrumental, and into drums, bass and other too when
+        ///     <paramref name="split" /> (through TalentScout's separator), and saves them in the stems library,
+        ///     replacing any it has. A minute or two on the GPU, more when split. Cancelling stops it and saves
+        ///     nothing.
         /// </summary>
-        public Task CreateStemsAsync(string filename, CancellationToken cancel, StemPreset preset = StemPreset.General)
+        public Task CreateStemsAsync(string filename, CancellationToken cancel, StemPreset preset = StemPreset.General,
+            bool split = false)
         {
             var track = GetTrackOrLoadNonLibrary(filename);
             if (track == null) throw new FileNotFoundException("The track file wasn't found.", filename);
             return Task.Run(() =>
             {
-                StemSeparator.CreateStems(track.Filename, track.Artist, track.Title, cancel, preset);
+                StemSeparator.CreateStems(track.Filename, track.Artist, track.Title, cancel, preset, split);
                 BassPlayer.ReloadStems(track.Filename); // if the track is loaded, it picks the new stems up
+                OnStemsChanged?.Invoke(this, EventArgs.Empty);
+            }, cancel);
+        }
+
+        /// <summary>
+        ///     Splits the track's existing instrumental stem into drums, bass and other and saves them in the stems
+        ///     library, keeping its vocals and instrumental. Cancelling stops it and saves nothing.
+        /// </summary>
+        public Task SplitStemsAsync(string filename, CancellationToken cancel)
+        {
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track == null) throw new FileNotFoundException("The track file wasn't found.", filename);
+            return Task.Run(() =>
+            {
+                StemSeparator.SplitStems(track.Filename, track.Artist, track.Title, cancel);
+                BassPlayer.ReloadStems(track.Filename);
+                OnStemsChanged?.Invoke(this, EventArgs.Empty);
             }, cancel);
         }
 
@@ -932,32 +1000,71 @@ namespace Halloumi.Shuffler
         {
             HasStems = BassPlayer.CurrentTrackHasStems,
             CanSwitch = BassPlayer.CanSwitchStems,
-            Mode = BassPlayer.StemMode,
             Status = BassPlayer.CurrentTrackStemStatus,
-            IsThrowing = BassPlayer.IsVocalThrowing
+            Channels = BassPlayer.GetStemChannels()
         };
 
+        /// <summary>Drops one of the current track's dub channels out, or brings it back. Returns whether it was set.</summary>
+        public bool SetStemChannelOn(StemType channel, bool on) => BassPlayer.SetStemChannelOn(channel, on);
+
         /// <summary>
-        ///     Vocal FX pressed: the current track plays Full and its vocals go to the vocal send. Returns whether it
-        ///     started (not during fades, or without stems).
+        ///     A dub channel's send pressed: it goes to the dub delay (a throw brings it back if it was dropped out).
+        ///     Returns whether it started (not in the fade-out, or without stems).
         /// </summary>
-        public bool StartVocalThrow() => BassPlayer.StartVocalThrow();
+        public bool StartStemSend(StemType channel) => BassPlayer.StartStemSend(channel);
 
-        /// <summary>Vocal FX let go: the send closes (the echoes ring out) and the track goes to Instrumental.</summary>
-        public void EndVocalThrow() => BassPlayer.EndVocalThrow();
+        /// <summary>A dub channel's send let go: the send closes and the echoes ring out (after a throw the channel drops out).</summary>
+        public void EndStemSend(StemType channel) => BassPlayer.EndStemSend(channel);
 
-        /// <summary>The vocal send's delay length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
-        public decimal GetVocalSendDelayNotes() => BassPlayer.VocalSendDelayNotes;
-
-        public void SetVocalSendDelayNotes(decimal notes)
+        /// <summary>Sets a dub channel's reverb send level (0 to 1) and saves it. It carries on to the next track.</summary>
+        public void SetStemReverbLevel(StemType channel, float level)
         {
-            BassPlayer.VocalSendDelayNotes = notes;
-            Settings.Default.VocalSendDelayNotes = BassPlayer.VocalSendDelayNotes;
+            BassPlayer.SetStemReverbLevel(channel, level);
+            var percent = (int)Math.Round(BassPlayer.GetStemReverbLevel(channel) * 100);
+            switch (channel)
+            {
+                case StemType.Vocals:
+                    Settings.Default.DubReverbVocals = percent;
+                    break;
+                case StemType.Drums:
+                    Settings.Default.DubReverbDrums = percent;
+                    break;
+                case StemType.Other:
+                    Settings.Default.DubReverbOther = percent;
+                    break;
+                default:
+                    return;
+            }
+        }
+
+        /// <summary>Saves the reverb send levels (when a slider is let go: saving on every move would be slow).</summary>
+        public void SaveStemReverbLevels() => Settings.Default.Save();
+
+        /// <summary>The dub delay's length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
+        public decimal GetDubDelayNotes() => BassPlayer.DubDelayNotes;
+
+        public void SetDubDelayNotes(decimal notes)
+        {
+            BassPlayer.DubDelayNotes = notes;
+            Settings.Default.VocalSendDelayNotes = BassPlayer.DubDelayNotes;
             Settings.Default.Save();
         }
 
-        /// <summary>Switches the current track between Full and Instrumental. Returns whether it was set.</summary>
-        public bool SetStemMode(StemMode mode) => BassPlayer.SetStemMode(mode);
+        /// <summary>
+        ///     The dub delay's feedback (how long the echoes hang around), 0 to 1 across its plug-in's feedback knob.
+        ///     Null when the plug-in has no feedback Shuffler knows (docs/audio-engine.md, "Delay plug-ins").
+        /// </summary>
+        public float? GetDubDelayFeedback() => BassPlayer.DubDelayHasFeedback ? BassPlayer.DubDelayFeedback : null;
+
+        /// <summary>Sets the dub delay's feedback (0 to 1). Saved with <see cref="SaveDubDelayFeedback" />.</summary>
+        public void SetDubDelayFeedback(float feedback)
+        {
+            BassPlayer.DubDelayFeedback = feedback;
+            Settings.Default.DubDelayFeedback = (int)Math.Round(Math.Max(0f, Math.Min(1f, feedback)) * 100);
+        }
+
+        /// <summary>Saves the feedback (when its slider is let go).</summary>
+        public void SaveDubDelayFeedback() => Settings.Default.Save();
 
         public void ImportExternalShufflerTracks(string folder) => Library.ImportExternalShufflerTracks(folder);
 

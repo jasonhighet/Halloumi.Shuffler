@@ -58,6 +58,19 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             ///     If true, the range between min and mix milliseconds should be calculated using a logarithmic scale
             /// </summary>
             public bool SyncUsingLogScale = false;
+
+            /// <summary>
+            ///     For a delay whose time knob picks a note length of the host tempo (it steps, it isn't in
+            ///     milliseconds): the knob value for each note length. The host tempo is the current BPM (see
+            ///     <see cref="Channels.VstHostTempo" />), so only the note length is set. Null for a knob in milliseconds.
+            /// </summary>
+            public Dictionary<decimal, float> SyncNoteValues;
+
+            /// <summary>
+            ///     If true, this is the delay's feedback (how long the echoes hang around), moved across its whole range
+            ///     by the channel's <see cref="Channels.Channel.Feedback" />.
+            /// </summary>
+            public bool IsFeedback;
         }
     }
 }

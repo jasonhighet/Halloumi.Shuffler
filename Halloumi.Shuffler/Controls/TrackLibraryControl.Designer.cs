@@ -116,6 +116,7 @@ namespace Halloumi.Shuffler.Controls
             colTrackKey = new System.Windows.Forms.DataGridViewTextBoxColumn();
             colBitrate = new System.Windows.Forms.DataGridViewTextBoxColumn();
             colDateShuffled = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colStems = new System.Windows.Forms.DataGridViewTextBoxColumn();
             trackDetails = new TrackDetails();
             pnlDivider = new Halloumi.Common.Windows.Controls.Panel();
             flpToolbarRight = new System.Windows.Forms.FlowLayoutPanel();
@@ -729,7 +730,7 @@ namespace Halloumi.Shuffler.Controls
             dataGridViewCellStyle3.BackColor = System.Drawing.Color.WhiteSmoke;
             grdTracks.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle3;
             grdTracks.ColumnHeadersHeight = 44;
-            grdTracks.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { colTrackDescription, colTrackAlbum, colTrackGenre, colTrackLength, colTrackStartBPM, colTrackEndBPM, colTrackNumber, colInCount, colOutCount, colUnrankedCount, colTrackRank, colTrackKey, colBitrate, colDateShuffled });
+            grdTracks.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] { colTrackDescription, colTrackAlbum, colTrackGenre, colTrackLength, colTrackStartBPM, colTrackEndBPM, colTrackNumber, colInCount, colOutCount, colUnrankedCount, colTrackRank, colTrackKey, colBitrate, colDateShuffled, colStems });
             grdTracks.ContextMenuStrip = mnuTrack;
             grdTracks.Dock = System.Windows.Forms.DockStyle.Fill;
             grdTracks.GridStyles.Style = ComponentFactory.Krypton.Toolkit.DataGridViewStyle.Mixed;
@@ -926,7 +927,18 @@ namespace Halloumi.Shuffler.Controls
             colDateShuffled.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.Programmatic;
             colDateShuffled.Visible = false;
             colDateShuffled.Width = 110;
-            // 
+            //
+            // colStems
+            //
+            colStems.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
+            colStems.DataPropertyName = "Stems";
+            colStems.HeaderText = "Stems";
+            colStems.MinimumWidth = 9;
+            colStems.Name = "colStems";
+            colStems.ReadOnly = true;
+            colStems.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            colStems.Width = 90;
+            //
             // trackDetails
             // 
             trackDetails.Dock = System.Windows.Forms.DockStyle.Bottom;
@@ -1354,6 +1366,7 @@ namespace Halloumi.Shuffler.Controls
         private System.Windows.Forms.DataGridViewTextBoxColumn colTrackKey;
         private System.Windows.Forms.DataGridViewTextBoxColumn colBitrate;
         private System.Windows.Forms.DataGridViewTextBoxColumn colDateShuffled;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colStems;
         private System.Windows.Forms.ToolStripMenuItem mnuUpdateAudio;
         private Common.Windows.Controls.Button btnUnshuffledRoulette;
     }

@@ -7,23 +7,26 @@ using Un4seen.Bass.AddOn.Mix;
 namespace Halloumi.Shuffler.AudioEngine.Stems
 {
     /// <summary>
-    ///     Carries the current track's vocals (× the send level) from its <see cref="StemSet" /> DSP to the vocal send
-    ///     mixer, lined up to the sample with the dry track (docs/stems.md, step 3).
+    ///     A dub send bus (docs/stems.md, "Dub sends"): carries what the current track's <see cref="StemSet" /> DSP
+    ///     sends (its stems × their send levels) to a send mixer (the dub delay or the dub reverb), lined up to the
+    ///     sample with the dry track.
     ///     <para>
     ///         Two steps, because the track is decoded ahead of what is heard:
     ///         <list type="number">
-    ///             <item>The <see cref="StemSet" /> DSP (on the track's file stream, which runs ahead) writes the vocals
-    ///                 into a ring indexed by track frame (<see cref="Write" />).</item>
+    ///             <item>The <see cref="StemSet" /> DSP (on the track's file stream, which runs ahead) writes the sent
+    ///                 audio into a ring indexed by track frame (<see cref="Write" />).</item>
     ///             <item>A DSP on the track mixer runs each time the track mixer makes a block. The track has just been
-    ///                 read for that block, so its position says which frames are in it; the vocals for exactly those
-    ///                 frames (or silence) are queued for the send stream. So the queue fills when the dry track's
+    ///                 read for that block, so its position says which frames are in it; the sent audio for exactly
+    ///                 those frames (or silence) is queued for the send stream. So the queue fills when the dry track's
     ///                 output buffer fills, by the same amount, and both are emptied by the speaker output at the same
     ///                 rate: the send stays in step with the dry track by construction, through pauses, jumps and
     ///                 silence.</item>
     ///         </list>
     ///         When the track mixer stops making blocks (paused, nothing playing) the dry track's output buffer stands
-    ///         still, and so does the queue: the send stream stalls, like the dry track. Frames with no vocals sent
-    ///         (the send closed) are queued as silence, so while the track plays the effect's tail rings out.
+    ///         still, and so does the queue: the send stream stalls, like the dry track. Frames with nothing sent
+    ///         are queued as silence, so while the track plays the effect's tail rings out. Frames that have been
+    ///         queued are never queued again, so a jump back (a fade loop) after a send has closed hears silence, not
+    ///         the old send.
     ///     </para>
     ///     <para>
     ///         Only for tracks at the mixer's sample rate (<see cref="SampleRate" />): the track mixer doesn't resample
@@ -31,7 +34,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
     ///     </para>
     ///     <para>Threading: all three callbacks run on BASS threads and share one short lock.</para>
     /// </summary>
-    internal sealed class VocalSend
+    internal sealed class StemSend
     {
         /// <summary>The track mixer's sample rate (ChannelHelper.InitializeMixerChannel).</summary>
         public const int SampleRate = 44100;
@@ -41,12 +44,12 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
 
         private readonly object _lock = new object();
 
-        // vocals by track frame, written ahead by the StemSet DSP
+        // the sent audio by track frame, written ahead by the StemSet DSP
         private readonly float[] _byPosition = new float[CapacityFrames * 2];
         private long _writtenFrom = -1;
         private long _writtenTo = -1;
 
-        // vocals in the order the track mixer made them, read by the send stream
+        // the sent audio in the order the track mixer made them, read by the send stream
         private readonly float[] _queue = new float[CapacityFrames * 2];
         private long _queued;
         private long _played;
@@ -58,7 +61,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         private readonly DSPPROC _mixerDsp;
         private volatile Func<long> _trackPosition;
 
-        public VocalSend(MixerChannel trackMixer, MixerChannel sendMixer)
+        public StemSend(MixerChannel trackMixer, MixerChannel sendMixer)
         {
             _streamProc = ReadQueue;
             _mixerDsp = TrackMixerBlock;
@@ -82,7 +85,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         }
 
         /// <summary>
-        ///     Adds the vocals for track frames from <paramref name="startFrame" /> (stereo, already × the send level).
+        ///     Adds the sent audio for track frames from <paramref name="startFrame" /> (stereo, already × the send level).
         ///     A block that doesn't follow on from the last one starts the ring again (a jump).
         /// </summary>
         public void Write(long startFrame, float[] stereo, int frames)
@@ -103,7 +106,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             }
         }
 
-        /// <summary>The track mixer has made a block: queue the vocals for the track frames in it.</summary>
+        /// <summary>The track mixer has made a block: queue the sent audio for the track frames in it.</summary>
         private void TrackMixerBlock(int handle, int channel, IntPtr buffer, int length, IntPtr user)
         {
             var frames = length / 8;
@@ -143,11 +146,14 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
                     _queue[slot + 1] = right;
                 }
                 _queued += frames;
+
+                // what has been queued is never queued again (a jump back hears silence, not an old send)
+                if (end > _writtenFrom && end <= _writtenTo) _writtenFrom = end;
             }
         }
 
         /// <summary>
-        ///     The send stream: the queued vocals, in step with the dry track's output buffer. It only gives what
+        ///     The send stream: the queued audio, in step with the dry track's output buffer. It only gives what
         ///     the track mixer has made, so when the track mixer stalls (nothing playing, paused) the send stalls
         ///     too, like every other mixer source. It must not play silence instead: an always-busy source keeps the
         ///     speaker output processing with nothing playing, which runs the WinAmp DSP plug-in all the time, and

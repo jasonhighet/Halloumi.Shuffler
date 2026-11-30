@@ -351,9 +351,9 @@ namespace Halloumi.Shuffler.Controls
 
             BindData();
 
+            // BindData shows the engine's fade type; don't reset it to Default here, as that would wipe a fade type
+            // chosen in manual mode (or a saved mix's) whenever a track is queued or changes
             _bassPlayerOnTrackChange = false;
-
-            cmbFadeOutType.SelectedIndex = 0;
         }
 
         /// <summary>

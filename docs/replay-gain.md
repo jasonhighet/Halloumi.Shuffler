@@ -43,8 +43,8 @@ Most of the library measures about −6 dB, so with the preamp tracks are levell
 library plays about as loud as it did before replay gain worked.
 
 `AudioStreamHelper.SetReplayGain` applies `AudioStream.Gain` (dB) with a BASS_FX volume effect on the track's top
-(tempo) stream. The stems DSP is on the file stream underneath, so the stems get the gain too. The vocal send
-taps the vocals before that, so `StemSet.SendScale` carries the same gain. When a track is measured while it is
+(tempo) stream. The stems DSP is on the file stream underneath, so the stems get the gain too. The dub sends
+tap the stems before that, so `StemSet.SendScale` carries the same gain. When a track is measured while it is
 loaded (or playing), `TrackLoader.MeasureReplayGain` updates it straight away.
 
 Track samples (`TrackSamplePlayer`) play at their track's gain; external loops at 0 dB.

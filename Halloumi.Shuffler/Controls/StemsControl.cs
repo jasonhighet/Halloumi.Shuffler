@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
@@ -9,26 +11,39 @@ using Halloumi.Shuffler.AudioEngine.Stems;
 namespace Halloumi.Shuffler.Controls
 {
     /// <summary>
-    ///     The Stems panel on the Mixer view (docs/stems.md): switches the current track between Full and
-    ///     Instrumental, throws its vocals to the vocal send, and sets the vocal delay length. Mouse only.
+    ///     The Stems panel on the Mixer view (docs/stems.md, "Controls"): the current track's dub channels, one row
+    ///     each (Vocals, Drums, Bass, Other; or Vocals and Music for a track that isn't split). Mouse only.
     ///     <list type="bullet">
-    ///         <item><b>Full / Instrumental</b>: a 50 ms switch.</item>
-    ///         <item><b>Vocal FX</b>, while held: the track plays Full and its vocals go to the vocal send's effect.
-    ///             Let go: the send closes (the echoes ring out) and the track goes to Instrumental.</item>
-    ///         <item><b>Vocal Delay</b>: the vocal send delay's length, for the delays Shuffler can sync to the BPM.</item>
+    ///         <item><b>Channel button</b> (lit = playing): drops the channel out or brings it back, a 50 ms fade.</item>
+    ///         <item><b>Throw</b> (vocals, other), while held: the channel plays and goes to the dub delay. Let go: the
+    ///             send closes (the echoes ring out) and the channel drops out.</item>
+    ///         <item><b>Push</b> (drums), while held: the drums go to the dub delay; they play on either way.</item>
+    ///         <item><b>Reverb</b> slider (vocals, drums, other): how much goes to the dub reverb. The levels belong to
+    ///             the desk, so they carry on to the next track.</item>
+    ///         <item><b>Delay</b>: the dub delay's length, for the delays Shuffler can sync to the BPM.</item>
+    ///         <item><b>Feedback</b> slider: how long the echoes hang around, across the delay plug-in's whole
+    ///             feedback knob. Greyed out for a plug-in whose feedback Shuffler doesn't know.</item>
     ///     </list>
     ///     It polls <see cref="ShufflerApplication.GetStemPlayback" /> four times a second, because whether the
-    ///     buttons work depends on where the track is (not in a fade).
+    ///     buttons work depends on where the track is (not in the fade-out).
     /// </summary>
     public partial class StemsControl : UserControl
     {
         private readonly Timer _timer = new Timer { Interval = 250 };
+        private readonly List<ChannelRow> _rows = new List<ChannelRow>();
         private bool _binding;
-        private bool _throwHeld;
+
+        /// <summary>The send held down with the mouse, if any.</summary>
+        private StemType? _held;
+
+        private Slider _feedback;
+        private int _feedbackShown = -1;
 
         public StemsControl()
         {
             InitializeComponent();
+            for (var i = 0; i < DubChannel.Split.Count; i++) _rows.Add(CreateRow(i));
+            CreateFeedbackRow();
             _timer.Tick += (sender, e) => Bind();
         }
 
@@ -57,6 +72,168 @@ namespace Halloumi.Shuffler.Controls
             base.Dispose(disposing);
         }
 
+        // ---------- the rows ----------
+
+        private sealed class ChannelRow
+        {
+            public StemType? Channel;
+            public KryptonCheckButton Toggle;
+            public KryptonCheckButton Send;
+            public KryptonLabel ReverbLabel;
+            public Slider Reverb;
+            public int ReverbShown = -1;
+        }
+
+        private ChannelRow CreateRow(int index)
+        {
+            var row = new ChannelRow
+            {
+                Toggle = new KryptonCheckButton
+                {
+                    Dock = DockStyle.Fill,
+                    Margin = new Padding(4, 2, 4, 2),
+                    Enabled = false
+                },
+                Send = new KryptonCheckButton
+                {
+                    Dock = DockStyle.Fill,
+                    Margin = new Padding(4, 2, 4, 2),
+                    Enabled = false
+                },
+                ReverbLabel = new KryptonLabel
+                {
+                    // the column sizes to the label, so the whole word shows at any screen scaling
+                    AutoSize = true,
+                    Anchor = AnchorStyles.Left,
+                    LabelStyle = ComponentFactory.Krypton.Toolkit.LabelStyle.NormalControl,
+                    Margin = new Padding(8, 0, 4, 0),
+                    Values = { Text = "Reverb" }
+                },
+                Reverb = CreateSlider()
+            };
+            row.Toggle.Values.Text = DubChannel.Name(DubChannel.Split[index]);
+            row.Send.Values.Text = SendText(DubChannel.SendKind(DubChannel.Split[index]));
+
+            row.Toggle.Click += (sender, e) => ToggleClicked(row);
+            row.Send.MouseDown += (sender, e) => SendPressed(row, e);
+            row.Send.MouseUp += (sender, e) => SendReleased(e);
+            row.Reverb.Scrolled += (sender, e) => ReverbMoved(row);
+            row.Reverb.Slid += (sender, e) =>
+            {
+                ReverbMoved(row);
+                Application?.SaveStemReverbLevels();
+            };
+
+            tblChannels.Controls.Add(row.Toggle, 0, index);
+            tblChannels.Controls.Add(row.Send, 1, index);
+            tblChannels.Controls.Add(row.ReverbLabel, 2, index);
+            tblChannels.Controls.Add(row.Reverb, 3, index);
+            return row;
+        }
+
+        /// <summary>A small 0–100 slider, styled like the sample library's volume.</summary>
+        private static Slider CreateSlider()
+        {
+            return new Slider
+            {
+                Animated = false,
+                BackColor = Color.White,
+                ButtonAccentColor = Color.FromArgb(128, 64, 64, 64),
+                ButtonColor = Color.FromArgb(160, 0, 0, 0),
+                ButtonCornerRadius = 2u,
+                ButtonSize = new Size(24, 12),
+                ButtonStyle = MediaSlider.MediaSlider.ButtonType.GlassInline,
+                Dock = DockStyle.Fill,
+                LargeChange = 10,
+                Margin = new Padding(0, 2, 6, 2),
+                Maximum = 100,
+                Minimum = 0,
+                Orientation = Orientation.Horizontal,
+                ShowButtonOnHover = false,
+                SliderFlyOut = MediaSlider.MediaSlider.FlyOutStyle.None,
+                SmallChange = 2,
+                SmoothScrolling = false,
+                TickStyle = TickStyle.None,
+                TrackDepth = 6,
+                TrackFillColor = Color.Transparent,
+                TrackShadow = false,
+                TrackStyle = MediaSlider.MediaSlider.TrackType.Progress,
+                Value = 0,
+                WheelScrollTicks = 3,
+                Enabled = false
+            };
+        }
+
+        /// <summary>The Feedback row, under the delay lengths.</summary>
+        private void CreateFeedbackRow()
+        {
+            var row = new System.Windows.Forms.Panel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                Height = 34,
+                Padding = new Padding(6, 0, 6, 0)
+            };
+            _feedback = CreateSlider();
+            _feedback.Margin = new Padding(0);
+            var label = new Halloumi.Common.Windows.Controls.Label
+            {
+                Dock = DockStyle.Left,
+                Font = lblDelay.Font,
+                Margin = new Padding(4, 0, 4, 0),
+                Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption,
+                Text = "Feedback:",
+                TextAlign = ContentAlignment.MiddleLeft,
+                Width = lblDelay.Width + 8
+            };
+            var slider = new System.Windows.Forms.Panel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 6, 8, 6)
+            };
+            slider.Controls.Add(_feedback);
+            row.Controls.Add(slider);
+            row.Controls.Add(label);
+
+            _feedback.Scrolled += (sender, e) => FeedbackMoved();
+            _feedback.Slid += (sender, e) =>
+            {
+                FeedbackMoved();
+                Application?.SaveDubDelayFeedback();
+            };
+
+            // docked under the delay lengths: the status label (index 0, Fill) docks last, this just before it
+            pnlStems.Controls.Add(row);
+            pnlStems.Controls.SetChildIndex(row, 1);
+        }
+
+        private void FeedbackMoved()
+        {
+            if (_binding || Application == null) return;
+            _feedbackShown = _feedback.ScrollValue;
+            Application.SetDubDelayFeedback(_feedbackShown / 100f);
+        }
+
+        /// <summary>Greyed out when the delay plug-in has no feedback Shuffler knows (it can change in Plugin Settings).</summary>
+        private void BindFeedback()
+        {
+            var feedback = Application.GetDubDelayFeedback();
+            if (_feedback.Enabled != feedback.HasValue) _feedback.Enabled = feedback.HasValue;
+            if (!feedback.HasValue) return;
+            var level = (int)Math.Round(feedback.Value * 100);
+            if (_feedbackShown == level) return;
+            _feedbackShown = level;
+            _feedback.Value = level;
+        }
+
+        private static string SendText(StemSendKind kind)
+        {
+            return kind == StemSendKind.Push ? "Push" : kind == StemSendKind.Throw ? "Throw" : "";
+        }
+
+        // ---------- binding ----------
+
         private void Bind()
         {
             if (Application == null || IsDisposed) return;
@@ -65,26 +242,80 @@ namespace Halloumi.Shuffler.Controls
             _binding = true;
             try
             {
-                SetIfChanged(btnFull, state.HasStems && !state.IsThrowing, state.Mode == StemMode.Full && !state.IsThrowing);
-                SetIfChanged(btnInstrumental, state.HasStems && !state.IsThrowing && (state.CanSwitch || state.Mode == StemMode.Instrumental),
-                    state.Mode == StemMode.Instrumental);
-                SetIfChanged(btnVocalFx, state.HasStems && (state.CanSwitch || state.IsThrowing), state.IsThrowing);
+                for (var i = 0; i < _rows.Count; i++)
+                {
+                    var channel = i < state.Channels.Count ? state.Channels[i] : null;
+                    if (channel == null && state.Channels.Count == 0)
+                        BindEmptyRow(_rows[i], DubChannel.Split[i]); // no stems: the four channels, greyed out
+                    else
+                        BindRow(_rows[i], channel, state);
+                }
 
                 string status;
                 if (!state.HasStems)
                     status = string.IsNullOrEmpty(state.Status) ? "No stems." : state.Status;
-                else if (state.IsThrowing)
-                    status = "Sending the vocals to the vocal effect.";
-                else if (!state.CanSwitch && state.Mode == StemMode.Full)
+                else if (state.Channels.Any(x => x.Sending))
+                    status = "Sending " + string.Join(" and ", state.Channels.Where(x => x.Sending).Select(x => x.Name.ToLowerInvariant())) +
+                             " to the delay.";
+                else if (!state.CanSwitch && state.Channels.All(x => x.On))
                     status = state.Status + " Not during the fade-out.";
                 else
                     status = state.Status;
 
                 if (lblStatus.Text != status) lblStatus.Text = status;
+
+                BindFeedback();
             }
             finally
             {
                 _binding = false;
+            }
+        }
+
+        private static void BindEmptyRow(ChannelRow row, StemType type)
+        {
+            row.Channel = null;
+            SetText(row.Toggle, DubChannel.Name(type));
+            SetIfChanged(row.Toggle, false, false);
+            SetVisible(row.Toggle, true);
+
+            var kind = DubChannel.SendKind(type);
+            SetText(row.Send, SendText(kind));
+            SetIfChanged(row.Send, false, false);
+            SetVisible(row.Send, kind != StemSendKind.None);
+
+            var reverb = DubChannel.HasReverb(type);
+            SetVisible(row.ReverbLabel, reverb);
+            SetVisible(row.Reverb, reverb);
+            if (row.Reverb.Enabled) row.Reverb.Enabled = false;
+        }
+
+        private void BindRow(ChannelRow row, StemChannelState channel, StemPlaybackState state)
+        {
+            row.Channel = channel?.Type;
+            var shown = channel != null;
+            SetVisible(row.Toggle, shown);
+            SetVisible(row.Send, shown && channel.SendKind != StemSendKind.None);
+            SetVisible(row.ReverbLabel, shown && channel.HasReverb);
+            SetVisible(row.Reverb, shown && channel.HasReverb);
+            if (!shown) return;
+
+            var anySending = state.Channels.Any(x => x.Sending);
+
+            // dropping out needs the track before its fade-out; bringing back always works. Not while a throw on
+            // this channel is held (letting go decides)
+            SetText(row.Toggle, channel.Name);
+            SetIfChanged(row.Toggle, !channel.Sending && (state.CanSwitch || !channel.On), channel.On);
+
+            SetText(row.Send, SendText(channel.SendKind));
+            SetIfChanged(row.Send, channel.Sending || (state.CanSwitch && !anySending), channel.Sending);
+
+            if (!row.Reverb.Enabled) row.Reverb.Enabled = true;
+            var level = (int)Math.Round(channel.ReverbLevel * 100);
+            if (row.ReverbShown != level)
+            {
+                row.ReverbShown = level;
+                row.Reverb.Value = level;
             }
         }
 
@@ -94,11 +325,55 @@ namespace Halloumi.Shuffler.Controls
             if (button.Checked != on) button.Checked = on;
         }
 
+        private static void SetText(KryptonCheckButton button, string text)
+        {
+            if (button.Values.Text != text) button.Values.Text = text;
+        }
+
+        private static void SetVisible(Control control, bool visible)
+        {
+            if (control.Visible != visible) control.Visible = visible;
+        }
+
+        // ---------- the controls ----------
+
+        private void ToggleClicked(ChannelRow row)
+        {
+            if (_binding || Application == null || row.Channel == null) return;
+            var channel = Application.GetStemPlayback().Channels.FirstOrDefault(x => x.Type == row.Channel);
+            if (channel != null) Application.SetStemChannelOn(channel.Type, !channel.On);
+            Bind();
+        }
+
+        private void SendPressed(ChannelRow row, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || Application == null || row.Channel == null || _held != null) return;
+            if (Application.StartStemSend(row.Channel.Value)) _held = row.Channel;
+            Bind();
+        }
+
+        private void SendReleased(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || _held == null) return;
+            var channel = _held.Value;
+            _held = null;
+            Application?.EndStemSend(channel);
+            Bind();
+        }
+
+        private void ReverbMoved(ChannelRow row)
+        {
+            if (_binding || Application == null || row.Channel == null) return;
+            var level = row.Reverb.ScrollValue;
+            row.ReverbShown = level;
+            Application.SetStemReverbLevel(row.Channel.Value, level / 100f);
+        }
+
         private void BindDelay()
         {
             if (Application == null) return;
 
-            var notes = Application.GetVocalSendDelayNotes();
+            var notes = Application.GetDubDelayNotes();
             _binding = true;
             try
             {
@@ -116,40 +391,11 @@ namespace Halloumi.Shuffler.Controls
             return decimal.Parse((string)button.Tag, CultureInfo.InvariantCulture);
         }
 
-        private void btnFull_Click(object sender, EventArgs e)
-        {
-            if (_binding) return;
-            Application?.SetStemMode(StemMode.Full);
-            Bind();
-        }
-
-        private void btnInstrumental_Click(object sender, EventArgs e)
-        {
-            if (_binding) return;
-            Application?.SetStemMode(StemMode.Instrumental);
-            Bind();
-        }
-
-        private void btnVocalFx_MouseDown(object sender, MouseEventArgs e)
-        {
-            if (e.Button != MouseButtons.Left || Application == null) return;
-            _throwHeld = Application.StartVocalThrow();
-            Bind();
-        }
-
-        private void btnVocalFx_MouseUp(object sender, MouseEventArgs e)
-        {
-            if (e.Button != MouseButtons.Left || !_throwHeld) return;
-            _throwHeld = false;
-            Application?.EndVocalThrow();
-            Bind();
-        }
-
         private void rdbDelay_CheckedChanged(object sender, EventArgs e)
         {
             var button = sender as KryptonRadioButton;
             if (_binding || button == null || !button.Checked || Application == null) return;
-            Application.SetVocalSendDelayNotes(DelayNotes(button));
+            Application.SetDubDelayNotes(DelayNotes(button));
         }
     }
 }

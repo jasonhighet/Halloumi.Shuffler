@@ -1,26 +1,42 @@
 # Stems (dub mode)
 
-Remixing the current track live from pre-rendered stems: switch between the full track and its instrumental, and send the vocals to their own effect. This is the first cut. Its design leaves room for more stems (drums, bass, other) later.
+Remixing the current track live from pre-rendered stems, the way dub was mixed off a multitrack: four **dub channels** (vocals, drums, bass, other), each dropped out and in, with **throws** and **pushes** into a shared dub delay and **reverb sends** into a shared dub reverb. Tracks with only vocal and instrumental stems get two channels (vocals and music).
 
 | Step | What it adds | Status |
 |---|---|---|
 | 0 | Alignment test: do stems made in Ultimate Vocal Remover (UVR) line up with what BASS plays? | Done: not always, see below |
 | 1 | Stems folder setting, stem lookup, FLAC plug-in, importing (aligning) UVR stems | Built |
 | 2 | Stem playback on the current track: Full ⇄ Instrumental | Built |
-| 3 | Vocal send: vocal throws through one VST into the speakers | Built |
+| 3 | Vocal send: vocal throws through one VST into the speakers | Built, then widened into the dub sends |
 | 4 | Stems panel on the Mixer view | Built |
 | 5 | Creating stems from Shuffler (Create Stems) | Built |
-| — | Saving switch points, MIDI control, more stem types, stems in transitions | Later, separate |
+| 6 | Four dub channels from drums, bass and other stems; dub delay and dub reverb sends; splitting existing stems | Built |
+| 7 | Delay feedback slider; BPM sync for more delays (host tempo) | Built |
+| — | Saving switch points, MIDI for the reverb and feedback sliders, stems in transitions | Later, separate |
 
 ## What it does
 
-A track has stems if its stem files are in the stems library (see [Files](#files)). While such a track is the current track, from the start of its fade-in until its fade-out starts, the Stems panel offers:
+A track has stems if its stem files are in the stems library (see [Files](#files)). While such a track is the current track, from the start of its fade-in until its fade-out starts, the Stems panel offers its **dub channels**:
 
-- **Full / Instrumental.** Full plays the original track. Instrumental plays the instrumental stem. Switching is a quick fade (50 ms; it was 200 ms, which felt slow), not a hard cut.
-- **Vocal FX**, a vocal throw. While it's held, the track plays Full and its vocals stem goes to the vocal send's effect (one VST, usually a delay). When it's let go, the send closes and the track goes to Instrumental, so the backing carries on with only the echoes of the vocal: the classic dub move. It does the same whichever mode it was pressed in. Both switches take 20 ms, so a throw is tight.
-- **Vocal Delay**: the delay length for the vocal send (1/2, 1/4, 1/4•, 1/8, 1/8•, 1/16, None), separate from Track FX's.
+| Channel | On/off | Delay send (button) | Reverb send (slider) |
+|---|---|---|---|
+| **Vocals** | yes | **Throw** | yes |
+| **Drums** | yes | **Push** | yes |
+| **Bass** | yes | none | none |
+| **Other** | yes | **Throw** | yes |
 
-Nothing is saved. It's a live performance tool for now (see [Saving switch points](#saving-switch-points-later)).
+A track with only vocal and instrumental stems has two channels: **Vocals** (throw and reverb, as above) and **Music** (the instrumental: on/off only).
+
+- **On/off** drops the channel out or brings it back, with a quick fade (50 ms), not a hard cut.
+- **Throw**, while held: the channel plays (it comes back if it was dropped out) and goes to the dub delay. When it's let go, the send closes and the channel drops out, so only the echoes are left: the classic dub move. Both switches take 20 ms, so a throw is tight.
+- **Push**, while held: the drums go to the dub delay; they play on either way. Push on a snare hit and let go when it ends, for a snare delay under a steady beat.
+- **Reverb** slider: how much of the channel goes to the dub reverb, faded up and down. The levels belong to the desk, not the track: they carry on to the next track (and are saved).
+- **Delay**: the dub delay's length (1/2, 1/4, 1/4•, 1/8, 1/8•, 1/16, None), separate from Track FX's.
+- **Feedback** slider: how long the echoes hang around. It moves the delay plug-in's own feedback knob across its whole range, so the top end runs away on Classic Delay and Echomania. It is greyed out for a plug-in whose feedback Shuffler doesn't know (see [audio-engine.md, Delay plug-ins](audio-engine.md#delay-plug-ins)). Saved, and kept when the plug-in is changed. Until it's first moved, the plug-in keeps its own setting.
+
+This is the traditional dub setup: mutes on each channel, and two shared effects (a delay and a reverb) fed from per-channel sends, so there are only two plug-ins however many channels send to them. Both dub buses have the bass cut, like the sampler and Track FX.
+
+Nothing is recorded. It's a live performance tool for now (see [Saving switch points](#saving-switch-points-later)).
 
 ## Files
 
@@ -31,21 +47,24 @@ Stems are found by **artist and title**, the same way Shuffler identifies tracks
 ```
 <StemsFolder>\<Artist>\<Title> [Vocals].flac
 <StemsFolder>\<Artist>\<Title> [Instrumental].flac
+<StemsFolder>\<Artist>\<Title> [Drums].flac          (split tracks)
+<StemsFolder>\<Artist>\<Title> [Bass].flac
+<StemsFolder>\<Artist>\<Title> [Other].flac
 ```
 
 For example `C:\Users\jason\OneDrive\Music\Stems\Roslyn Sweat & The Paragons\Blackbird [Vocals].flac`.
 
 - Characters that aren't allowed in file names are replaced in the artist and title the same way everywhere (one helper, used both for looking up and for writing).
-- Stems are made for a few chosen tracks, not the whole library. A track has stems if **both** files are there.
-- Later stem types follow the same pattern: `[Drums]`, `[Bass]`, `[Other]`.
+- Stems are made for a few chosen tracks, not the whole library. A track has stems if its **vocals and instrumental** are there, and is **split** if its **drums, bass and other** are there too. A track with only some of the three plays as vocals and music, and says which is missing.
+- Drums, bass and other are made from the instrumental, and other is the instrumental minus the drums and bass, so the three add up to the instrumental exactly (to 16-bit rounding: 74–81 dB in the tests). That's what lets playback switch between the instrumental stem and the three without a change in sound.
 
 ### Checking a stem
 
-When stems are loaded, each stem's length in samples must equal the original's (as BASS decodes them), and so must its sample rate. If either differs, the track is treated as having no stems and the Stems panel says why. That's the only check. A stem made from a different master would pass it but sound wrong, and that is up to the user.
+When stems are loaded, each stem used (all five for a split track, otherwise vocals and instrumental) must be the original's length in samples (as BASS decodes them), and at its sample rate. If either differs, the track is treated as having no stems and the Stems panel says why. That's the only check. A stem made from a different master would pass it but sound wrong, and that is up to the user.
 
 ### FLAC needs the bassflac plug-in
 
-Stems are stored as 16-bit FLAC (about 30 MB per minute for both stems). BASS has no FLAC decoder of its own. Without the `bassflac` plug-in it falls back to Windows Media Foundation, which in testing reported the Blackbird stems as **18,816 frames (0.43 s) shorter** than they are (ffprobe gives the same length as the WAVs). So the x86 `bassflac.dll` is in `Components\Bass.Net` (copied to the build output like the other BASS DLLs), and step 1 loads it with `BASS_PluginLoad` when the engine starts. The length check above catches it if the plug-in is missing.
+Stems are stored as 16-bit FLAC (about 30 MB per minute for vocals and instrumental, about twice that split). BASS has no FLAC decoder of its own. Without the `bassflac` plug-in it falls back to Windows Media Foundation, which in testing reported the Blackbird stems as **18,816 frames (0.43 s) shorter** than they are (ffprobe gives the same length as the WAVs). So the x86 `bassflac.dll` is in `Components\Bass.Net` (copied to the build output like the other BASS DLLs), and step 1 loads it with `BASS_PluginLoad` when the engine starts. The length check above catches it if the plug-in is missing.
 
 `bassflac` 2.4.6 is newer than Shuffler's `bass.dll` (2.4.17, from 2022), but it loads and works with it. With the plug-in, both test tracks' stems decode at their full length. BASS doesn't need upgrading for this feature.
 
@@ -118,38 +137,39 @@ The original track plays exactly as it did before, through every existing featur
 ```
 file decode stream ── StemSet DSP ──► reverse stream ──► tempo stream ──► TrackMixer ──► ...
   (the original)      original × gain                    (replay gain,     (volume: fades, manual
-                      + instrumental × gain               high-pass)        mixing; track FX send)
-                      (+ vocals × gain, 0 for now)
+                      + Σ stem × gain                     high-pass)        mixing; track FX send)
+                      (sends: Σ stem × send level ──► dub delay / dub reverb, see Dub sends)
 ```
 
 - **One DSP per track, `StemSet`** (`Halloumi.BassEngine/Stems/StemSet.cs`). It's set on the track's file decode stream (`AudioStream.SourceChannelId`) when the track's audio is loaded (`TrackLoader.LoadTrackAudioData`), if its stems are in the library and are exactly its length. It's removed before the audio is freed. A track whose stems are missing or wrong plays as normal, and `Track.StemStatus` says why.
 - **Following the original.** For each block the DSP works out the block's position from the decode stream. If that isn't where the stems left off (a seek, a fade-in or fade-out loop, the skip section, a jump to an odd byte), it seeks the stems there first. No caller of `SetPosition` needs to know about stems, and play, pause and stop need nothing either.
 - **Everything after the DSP applies to the stems too:** tempo (the time-stretch runs on the mix), replay gain, the fade-out high-pass, fades and manual mixing (the track's volume), power down, and the track FX send. So none of those need dub mode to drop back to Full.
-- **Idle in Full.** When the mode is Full and the ramp has finished, the DSP returns straight away and doesn't read the stems. It re-seeks them the next time they're needed.
-- **Ramps.** The mode is one field written by the UI and read by the DSP (no locks on the mixer thread). Gains move linearly over 50 ms of audio (`StemSet.RampSeconds`), applied per sample. Original and instrumental are near-identical apart from the vocals, so a linear crossfade (not equal-power) keeps the level steady.
+- **Idle with everything on.** When every channel is on, nothing is sent and the ramps have finished, the DSP returns straight away and doesn't read the stems. It re-seeks them the next time they're needed. A stem is only read while it's heard, sent or ramping.
+- **Ramps.** Which channels are on, and which delay sends are open, are bit masks written by the UI and read by the DSP; the reverb levels are single floats (no locks on the mixer thread). Gains move linearly over 50 ms of audio (`StemSet.RampSeconds`), applied per sample. The stems add up to the original (closely) and the split stems to the instrumental (exactly), so a linear crossfade (not equal-power) keeps the level steady.
 - **Latency.** The decode stream is read in 46 ms blocks, so a switch is heard within about 46 ms plus the output buffer (200 ms by default; the **Output Buffer** setting), much like the track FX send. With the 200 ms buffer and the old 200 ms fade, the switch felt slow; the fade is now 50 ms, and a smaller buffer cuts the rest (and pause's delay).
 
 Why not separate mixer channels, as first planned: two streams started on a mixer by separate calls can land a mixer block apart, and keeping them in step through every seek, loop, pause and tempo change would need code in all of those places. Mixing inside the track's own audio makes all of that automatic.
 
 ### Which stream plays
 
-| Mode | Original | Instrumental | Vocals |
-|---|---|---|---|
-| Full | 1 | 0 | 0 |
-| Instrumental | 0 | 1 | 0 |
+| Channels on | Plays |
+|---|---|
+| All | the original |
+| Split track, all but the vocals | the instrumental stem |
+| Anything else | each channel that's on, from its own stem |
 
-The vocals stem has no dry level. It's only read when it's being sent (step 3).
+So the original plays until a channel is dropped out, and dropping just the vocals of a split track still plays the instrumental (as before the split). Sends don't change what plays: a throw or push with everything on leaves the dry sound the original, because the send reads its stem separately. (Demucs stems summed back together are close to the original but not identical, so playing them only when a mute needs them keeps the sound unchanged otherwise.)
 
 ### Only the current track, never in its fade-out
 
 `StemPlayer` (`Halloumi.BassEngine/BassPlayer/StemPlayer.cs`, behind `BassPlayer`):
 
-- Instrumental can only be chosen for the current track, from when it becomes current (its pre-fade-in, fade-in and fade-in loops included) until its fade-out starts (`CanSwitch`). Going back to Full always works. The stems are mixed into the track's own audio, so the fade-in's volume, loops and pre-fade-in apply to them.
-- When the current track changes (a transition starts, or a track is queued with nothing playing), every other track goes back to Full and its send closes: the outgoing track's fade-out always plays the original. The new current track keeps its mode, so a button pressed as its fade-in starts isn't undone by the reset, which arrives a moment after the transition starts. Stems in the outgoing track's fade-out are a separate, later piece of work.
-- Every loaded track with stems has its `StemSet` (the next track's is ready before its fade-in), but only the current track's is ever switched.
-- `ReloadStems` re-opens a loaded track's stems after an import, so new stems work without reloading the track.
+- A channel can only be dropped out, thrown or pushed on the current track, from when it becomes current (its pre-fade-in, fade-in and fade-in loops included) until its fade-out starts (`CanSwitch`). Bringing a channel back always works. The stems are mixed into the track's own audio, so the fade-in's volume, loops and pre-fade-in apply to them.
+- When the current track changes (a transition starts, or a track is queued with nothing playing), every other track gets all its channels back and its sends cut: the outgoing track's fade-out always plays the original. The new current track keeps its channels, so a button pressed as its fade-in starts isn't undone by the reset, which arrives a moment after the transition starts. It gets the dub sends and the desk's reverb levels. Stems in the outgoing track's fade-out are a separate, later piece of work.
+- Every loaded track with stems has its `StemSet` (the next track's is ready before its fade-in), but only the current track's is ever switched, and only one track at a time writes to the dub sends.
+- `ReloadStems` re-opens a loaded track's stems after they're created or split, so new stems work without reloading the track.
 
-API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStems`, `StemMode`, `SetStemMode`, `ReloadStems`, `OnStemsChanged`. Through `ShufflerApplication`: `GetStemPlayback()` (a `StemPlaybackState`) and `SetStemMode`.
+API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStems`, `GetStemChannels`, `SetStemChannelOn`, `StartStemSend` / `EndStemSend`, `GetStemReverbLevel` / `SetStemReverbLevel`, `DubDelayNotes`, `ReloadStems`, `OnStemsChanged`. Through `ShufflerApplication`: `GetStemPlayback()` (a `StemPlaybackState` with a `StemChannelState` per channel), `SetStemChannelOn`, `StartStemSend` / `EndStemSend`, `SetStemReverbLevel` (saved), `GetDubDelayNotes` / `SetDubDelayNotes`. What each channel can do is in `DubChannel` (`Halloumi.BassEngine/Stems/DubChannel.cs`).
 
 ### Tests (2026-11-29)
 
@@ -171,9 +191,11 @@ API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStem
 - When the transition starts, the outgoing track goes back to Full, and the incoming one refuses Instrumental in its fade-in and accepts it at 1:00.
 - Pause and play keep working in Instrumental, and the player stops and disposes cleanly.
 
-## Vocal send (step 3, built)
+## Dub sends (steps 3 and 6, built)
 
-### What a throw does
+Step 3 built a vocal send: one VST, fed by the vocals while Vocal FX was held. Step 6 widened it into two shared buses, the **dub delay** (the old vocal send's VST slot and delay length) and the **dub reverb**, each fed by any channel's send. What's below about lining the send up with the dry track holds for both.
+
+### What a throw did (step 3; the Throw buttons now do the same per channel)
 
 | | While Vocal FX is held | When it's let go |
 |---|---|---|
@@ -186,17 +208,20 @@ API: `BassPlayer.CurrentTrackHasStems`, `CurrentTrackStemStatus`, `CanSwitchStem
 - Only for tracks at 44.1 kHz, the track mixer's rate (see below). Otherwise the throw is refused.
 - No triggers are recorded.
 
-### How the vocals reach the send
+### How the stems reach the sends
 
 ```
 track's file stream ── StemSet DSP ──► (reverse, tempo) ──► TrackMixer ──► splitter ──► speakers   (dry)
-                          │ vocals × send level, by track frame          │ DSP: each block made
+                          │ Σ stem × delay send, by track frame          │ DSP: each block made
                           ▼                                              ▼
-                       VocalSend: ring by track frame ──────────► queue (in mixer order) ──► send stream
-                                                                                    ──► VocalSendMixer (vocal VST) ──► speakers
+                       DelaySend: ring by track frame ──────────► queue (in mixer order) ──► send stream
+                                                                                    ──► DubDelayMixer (delay VST, bass cut) ──► speakers
+                          │ Σ stem × reverb send (the same, again)
+                          ▼
+                       ReverbSend ──► ... ──► DubReverbMixer (reverb VST, bass cut) ──► speakers
 ```
 
-The track is decoded ahead of what is heard, so the vocals can't go straight from the `StemSet` DSP to the send: they would arrive early, by a varying amount. `VocalSend` (`Halloumi.BassEngine/Stems/VocalSend.cs`) lines them up in two steps:
+The track is decoded ahead of what is heard, so what's sent can't go straight from the `StemSet` DSP to the send: it would arrive early, by a varying amount. Each `StemSend` (`Halloumi.BassEngine/Stems/StemSend.cs`, the vocal send's `VocalSend` renamed) lines it up in two steps (the text below says "vocals"; it's the same for every stem sent):
 
 1. The `StemSet` DSP writes the vocals (× the send level, ramping) into a ring indexed by track frame.
 2. A DSP on `TrackMixer` runs each time the track mixer makes a block. The track has just been read for that block, so its position says which track frames are in it. The vocals for exactly those frames (or silence) are queued for the send stream.
@@ -205,17 +230,18 @@ So the queue fills when the dry track's output buffer (the splitter) fills, by t
 
 - **Pauses.** When nothing is playing the track mixer makes no blocks, the dry buffer stands still, and so does the queue: the send stream stalls, like the dry track. While the track plays, a closed send queues silence, so the effect's tail rings out.
 - **Never busy when idle.** The send stream must stall rather than play silence when the queue is empty. A source that is always busy keeps the speaker output processing with nothing playing, which runs the WinAmp DSP plug-in (e.g. iZotope Ozone) all the time. That plug-in waits on the UI thread, so loading a VST on the speaker output at start-up deadlocked: Shuffler hung on load with the first deploy of step 3.
-- **Jumps** (seeks, fade loops) are followed, because each block's frames come from the track's position.
+- **Jumps** (seeks, fade loops) are followed, because each block's frames come from the track's position. Frames that have been queued are never queued again, so a jump back (a fade loop) after a send has closed hears silence, not the old send. (Before step 6 the ring kept them, and a loop back into a throw could replay it.)
 - **Sample rate.** A block holds exactly that many track frames only when the track mixer doesn't resample the track, hence 44.1 kHz only.
 
 A first version read the ring at "where the dry track is now", worked out from the track's stream position. That landed 23–46 ms early, by a different amount on each throw, because the stream position jumps ahead in chunks as the mixer reads it. The queue replaced it.
 
 ### The send itself
 
-- `MixingDesk.VocalSendMixer`: its own mixer at 100%, into the speakers like `TrackSendFxMixer`, with no bass cut.
-- One VST slot (`PluginChannel.VocalSend`), chosen in **Plugin Settings** as **Vocal Send VST Effect** and saved like the others (`VocalSendVstPlugin`, `VocalSendVstPluginParameters`; Export and Import include it).
-- Set the VST to output only the effect (100% wet), or the vocals are doubled while Vocal FX is held.
-- The delay length is synced to the BPM like Track FX's (`SetPluginBpm`, re-synced at each throw), using the vocal send's own length (`VocalSendDelayNotes`, saved). As with Track FX, that only works for the delays Shuffler has presets for (Tape Delay, Classic Delay, Echomania, Outerspace). Other plug-ins keep their own timing. None bypasses the plug-in.
+- `MixingDesk.DubDelayMixer` and `DubReverbMixer`: their own mixers at 100%, into the speakers like `TrackSendFxMixer`, each with the bass cut (`CutBass`, as the sampler and the track FX send have). The vocal send had no bass cut.
+- One VST slot each (`PluginChannel.DubDelay`, `PluginChannel.DubReverb`), chosen in **Plugin Settings** as **Dub Delay VST Effect** and **Dub Reverb VST Effect** and saved like the others (`VocalSendVstPlugin` / `VocalSendVstPluginParameters`, keeping the vocal send's setting names, and `DubReverbVstPlugin` / `DubReverbVstPluginParameters`; Export and Import include both). The reverb has a **Gain (dB)** box beside it (0–24, `DubReverbGain`): a boost on `DubReverbMixer`'s output after the plug-in (`MixerChannel.Gain`, a BASS volume FX), since a reverb at 100% wet comes out far below the dry track and the mixer's own volume can't go over 100%.
+- Set both VSTs to output only the effect (100% wet), or a channel is doubled while it's sent.
+- The delay length is synced to the BPM like Track FX's (`SetPluginBpm`, re-synced at each throw or push), using the dub delay's own length (`VocalSendDelayNotes`, saved). The reverb isn't synced.
+- Reverb send levels: `DubReverbVocals`, `DubReverbDrums`, `DubReverbOther` (0–100, saved when a slider is let go). As with Track FX, that only works for the delays Shuffler has presets for (Classic Delay, Bionic Supa Delay, Outerspace; Tape Delay doesn't listen to the host, see [audio-engine.md, Delay plug-ins](audio-engine.md#delay-plug-ins)). Other plug-ins keep their own timing. None bypasses the plug-in.
 - Shuffler is x86, so only 32-bit VSTs load.
 
 ### Tests (2026-11-29)
@@ -237,39 +263,46 @@ Rules, live: a throw from Full and from Instrumental is Full while held and Inst
 
 (Whole Lotta Love has no vocals from about 1:50 to 2:05: a send test there hears nothing.)
 
-## Controls (step 4, built)
+## Controls (steps 4 and 6, built)
 
-`Controls/StemsControl.cs`: a **Stems** strip at the top of the track mixer's side of the **Mixer** view, above Track FX, so Stems, Track FX and manual mixing are close together. Mouse only, no keyboard shortcuts:
+`Controls/StemsControl.cs`: a **Stems** strip at the top of the track mixer's side of the **Mixer** view, above Track FX, so Stems, Track FX and manual mixing are close together. Mouse only, no keyboard shortcuts. One row per dub channel:
 
-- **Full** / **Instrumental** toggle buttons.
-- **Vocal FX**: lit while held. Pressed and let go as described above.
-- **Vocal Delay**: 1/2, 1/4, 1/4•, 1/8, 1/8•, 1/16, None.
-- A status line: which stems the track has, *Not during the fade-out.*, *Sending the vocals to the vocal effect.*, or why the track has no stems (e.g. the length check).
+- the **channel button** (Vocals, Drums, Bass, Other; or Vocals, Music), lit while the channel plays: click to drop it out or bring it back;
+- **Throw** (vocals, other) or **Push** (drums), lit while held;
+- **Reverb**, a small slider for the channel's reverb send (vocals, drums, other).
 
-**Instrumental** and **Vocal FX** work from the start of the current track's fade-in. They're greyed out only if the current track has played past its fade-out start (nothing queued to mix into), and everything is greyed out when the current track has no stems. Full and Instrumental are greyed out while Vocal FX is held. The strip polls `ShufflerApplication.GetStemPlayback()` four times a second.
+Under the rows: **Delay** (1/2, 1/4, 1/4•, 1/8, 1/8•, 1/16, None), **Feedback** (a slider) and a status line: which stems the track has, *Not during the fade-out.*, *Sending vocals to the delay.*, or why the track has no stems (e.g. the length check). A track with two stems shows two rows. With no stems the four rows are shown greyed out.
+
+Dropping out, throws and pushes work from the start of the current track's fade-in. They're greyed out only if the current track has played past its fade-out start (nothing queued to mix into); bringing a channel back always works. While a send is held, the other sends are greyed out (one at a time with the mouse), and so is that channel's button. The strip polls `ShufflerApplication.GetStemPlayback()` four times a second.
 
 **Settings.** **Stems Folder** (`StemsFolder`) on the settings screen. Empty means no stems.
 
-**Edit Shuffler Details** shows whether the track's stems were found, and has **Create Stems...** (also on the library's and the playlist's track right-click menus).
+**Edit Shuffler Details** shows whether the track's stems were found, and has **Create Stems...** with the model and a **+ drums, bass, other** box (also on the library's and the playlist's track right-click menus).
+
+**Stems column.** The library and the playlist have a **Stems** column: blank for no stems, **Instrumental** for vocals and instrumental, **Split** when drums, bass and other are there too (`ShufflerApplication.GetStemsDescription` → `StemLibrary.GetKind`). It only checks which stem files are there, so it's quick enough for a list; a stem of the wrong length still shows (Edit Shuffler Details says why it can't be used). Each row is looked up the first time it's shown, and again after Create Stems makes or splits stems (`ShufflerApplication.OnStemsChanged`).
 
 **MIDI** (`BassPlayerMidiMapper`, mapped in `MidiMapping.json` like the other commands):
 
 | Command | Press | Release |
 |---|---|---|
-| `VocalThrow` | Vocal FX down: Full + the vocals to the vocal send | Vocal FX up: Instrumental, the echoes ring out |
-| `ToggleInstrumental` | Full ⇄ Instrumental (50 ms) | nothing |
+| `VocalThrow` | the vocals to the dub delay (on, if dropped out) | the send closes, the vocals drop out |
+| `OtherThrow` | the same for other | the same |
+| `DrumPush` | the drums to the dub delay | the send closes; the drums play on |
+| `ToggleVocals` (or `ToggleInstrumental`, its old name), `ToggleDrums`, `ToggleBass`, `ToggleOther` | the channel out ⇄ in (50 ms) | nothing |
 
-`VocalSendVstPlugin` can also be used under `VstCommands`, so knobs drive the vocal delay's parameters. A command whose control isn't in `Controls` is now ignored. Before, it got control id 0 and fired on anything sending 0. Tested by feeding the mapper control messages: both commands behave like the Stems strip buttons. The nanoKONTROL's scene 1 buttons are all in use, so mapping these means choosing controls to give up.
+`DubDelayVstPlugin` (or `VocalSendVstPlugin`, its old name) and `DubReverbVstPlugin` can be used under `VstCommands`, so knobs drive the effects' parameters (the delay's feedback, for runaway echo). MIDI for the reverb send sliders is for later. A command whose control isn't in `Controls` is ignored. The nanoKONTROL's scene 1 buttons are all in use, so mapping these means choosing controls to give up, or a scene of their own.
 
 ## Creating stems (step 5, built)
 
-**Create Stems...** splits tracks into vocals and instrumental, from:
+**Create Stems...** splits tracks into vocals and instrumental, or into vocals, drums, bass and other, from:
 - the button on **Edit Shuffler Details** (that track);
 - the library's and the playlist's track right-click menus (all the selected tracks).
 
-Both open `Forms/FrmCreateStems.cs`, a window showing the track it's on ("Track 2 of 5"), how long it has taken, and **Stop**. From the library and playlist menus it isn't modal, so you can keep DJing while it works (the separator runs at below-normal priority, but it works the GPU hard, so audio can still glitch). While it's open, **Create Stems...** is greyed out on both menus and in Edit Shuffler Details (`FrmCreateStems.IsRunning` / `RunningChanged`), so two separations never share the GPU. From Edit Shuffler Details it's modal over that window. Stems are made at home, not live (the live machine has no GPU; the stems folder is copied over with the library).
+Both open `Forms/FrmCreateStems.cs`, a window showing the track it's on ("Track 2 of 5"), how long it has taken, and **Stop**. From the library and playlist menus it isn't modal, so you can keep DJing while it works (the separator runs at below-normal priority, but it works the GPU hard, so audio can still glitch). Only one runs at a time, so two separations never share the GPU. While it's open, the library and playlist menus show **Add to Create Stems** instead, which adds the selected tracks to the open window (`FrmCreateStems.CanCreateStems`). If it's still on the setup step, they're added to the list. If it's working, they go on the end of the queue and use the settings chosen at Start. If it has finished and is showing failures, it starts again on the new tracks. Tracks already waiting aren't added twice. It's greyed out while the window is stopping and while an export is open. **Export Stems...** and Edit Shuffler Details' **Create Stems...** stay greyed out while any window is open (`FrmCreateStems.IsRunning` / `RunningChanged`). From Edit Shuffler Details it's modal over that window. Stems are made at home, not live (the live machine has no GPU; the stems folder is copied over with the library).
 
-- **Already has stems:** from Edit Shuffler Details, *Replace them?* (OK / Cancel). From the menus, the window's setup step offers *Skip existing* or *Replace existing*, next to the choice of model.
+- **The setup step** (from the menus) offers the model (General or Rock), the stems (*Vocals and instrumental*, or *Vocals, drums, bass and other*), and, for tracks that already have stems, *Skip existing* or *Replace existing*. With drums, bass and other chosen, keeping becomes *Skip existing, only adding drums, bass and other where missing*: a track with vocals and instrumental keeps them and only has its instrumental split. The model and the split choice are remembered (`StemPreset`, `SplitStems`).
+- **Already has stems,** from Edit Shuffler Details: with **+ drums, bass, other** ticked and the track not yet split, *Yes: keep them, and split the instrumental* / *No: make all the stems again* / *Cancel*. Otherwise *Replace them?* (OK / Cancel).
+- Making a track's stems again without splitting deletes any drums, bass and other it had: they were made from the old instrumental and wouldn't add up to the new one.
 - **Stop** (or closing the window) kills the separator and saves nothing for that track. Tracks already finished keep their stems.
 - **Failures** are listed together at the end, with the separator's log path (`%TEMP%\Halloumi.Shuffler.StemSeparator.log`).
 - Stems are never switched off per track and nothing is stored in the track's details. A machine without the stem files (or with no Stems Folder set) just shows "No stems." on the Stems strip.
@@ -280,16 +313,27 @@ How a track is done (`Halloumi.BassEngine/Stems/StemSeparator.cs`, through `Shuf
 2. `Separator/separate_stems.py` (copied next to the exe) runs, at below-normal priority, in **TalentScout's separator environment**: `%LOCALAPPDATA%\TalentScout\separator`, with Python, audio-separator, CUDA torch, the models and ffmpeg, made by TalentScout's `tools\setup-separator.ps1`. There's no Shuffler setting for it. If it's missing, Create Stems says so (`WhyStemsCantBeCreated`).
    - Model: BS-Roformer (`model_bs_roformer_ep_317_sdr_12.9755.ckpt`), with half precision (identical to −130 dB, faster) and the model's own overlap of 4. Overlap 2, TalentScout's original setting, was about twice as fast and differed by only −70 dB, but quality is preferred (2026-11-29; TalentScout now uses 4 too).
    - The stems come back at the track's rate and length as float WAVs, scaled so vocals + instrumental match the track's level. audio-separator scales loud tracks down, and its normalisation can't be switched off.
-3. `StemImporter.Analyse` checks they line up: the same offset at both places, offset 0, and at least 20 dB match. BS-Roformer predicts each stem on its own, so vocals + instrumental cancel the track by about 40 dB (UVR's instrumental is the track minus the vocals: 70+ dB). A wrong or broken result is far below 20.
+   - Split: htdemucs_ft (Demucs v4, fine-tuned; in TalentScout's models folder) then runs on that instrumental, as TalentScout's *detailed* strategy does. Drums and bass are scaled to the instrumental's level, and other is the instrumental minus drums and bass, so the three add up to it exactly. The vocals Demucs finds in an instrumental are bleed; they end up in other.
+   - Splitting existing stems (`StemSeparator.SplitStems`): the library's instrumental FLAC is decoded to a float WAV and only the Demucs stage runs. The vocals and instrumental are kept.
+3. `StemImporter.Analyse` checks they line up: the same offset at both places, offset 0, and at least 20 dB match. BS-Roformer predicts each stem on its own, so vocals + instrumental can cancel the track by only about 40 dB (UVR's instrumental is the track minus the vocals: 70+ dB). A wrong or broken result is far below 20. Split: drums + bass + other must cancel the instrumental by at least 60 dB (they add up to it, so only rounding is left).
 4. `StemImporter.Import` writes the FLACs (offset 0), and `ReloadStems` hooks them in if the track is loaded.
 
 **Test (2026-11-29, RTX 3070):** Whole Lotta Love (4:24) took 120 s at overlap 4, 103 s of it the separation (60 s and 46 s at overlap 2). Offset 0, match 40.2 dB, level correction ×1.02. Against the UVR-made stems: instrumental 40 dB apart, vocals 29 dB. Stopped after 8 s: cancelled, no files.
+
+**Tests (2026-11-30, RTX 3070, on copies in a temporary stems folder):**
+
+| Run | Time | Drums + bass + other vs instrumental | Vocals + instrumental vs track |
+|---|---|---|---|
+| Split existing: Whole Lotta Love (4:24), its UVR-made vocals and instrumental | 116 s (Demucs 105 s) | offset 0, 81.1 dB | offset 0, 75.5 dB (unchanged) |
+| Create, split: Blackbird (2:35) | 117 s (Roformer 66 s, Demucs 41 s) | offset 0, 74.3 dB | offset 0, 77.7 dB |
+
+Split stems for Whole Lotta Love: drums 19.7 MB, bass 10.0 MB, other 17.4 MB, against 11.6 MB vocals and 21.0 MB instrumental.
 
 ## Exporting stems (built)
 
 **Export Stems...** (library and playlist track menus, next to Create Stems) copies the selected tracks' stems out as WAVs, for use outside Shuffler (Ableton etc.):
 
-- A folder dialog asks where (remembered as `ExportStemsFolder`). The files are `<Artist> - <Title> [Vocals].wav` and `[Instrumental].wav`, replacing files of the same name.
+- A folder dialog asks where (remembered as `ExportStemsFolder`). The files are `<Artist> - <Title> [Vocals].wav` and `[Instrumental].wav`, and `[Drums]`, `[Bass]`, `[Other]` for a split track, replacing files of the same name.
 - It's the Create Stems window with an export folder, so it isn't modal and only one runs at a time. Tracks without stems are created first: the setup step asks for the model, and for tracks that have stems, *Use existing* (default) or *Replace existing*. When every track has stems it starts straight away. Each track is exported once its stems are made. When it's done, the folder opens in Explorer.
 - If stems can't be created on this machine, tracks without them are left out (it asks first), or it says why if none have any.
 - `StemExporter` (`Halloumi.BassEngine/Stems/`, through `ShufflerApplication.ExportStemsAsync`) decodes each library FLAC as 16-bit and writes it with `WavWriter` (the same writer the separator uses for its input). The library's stems are 16-bit and lined up with the track, so the WAVs are an exact copy: 16-bit, the track's rate and length, lined up with the original from sample 0. Each file is written to a temporary name and swapped in.
@@ -298,13 +342,39 @@ How a track is done (`Halloumi.BassEngine/Stems/StemSeparator.cs`, through `Shuf
 
 ## Saving switch points (later)
 
-Not in this version. When it comes, it fits the existing automation (`AutomationPlayer`, `TriggerRecorder`, `Halloumi.Shuffler.AutomationAttributes.xml`), which already records track FX sends and sample triggers: stem switches and vocal sends would be two more trigger types. To keep that easy, all dub state (mode, send open, later stem levels) lives in one place in `StemPlayer`, so recording means logging its changes.
+Not in this version. When it comes, it fits the existing automation (`AutomationPlayer`, `TriggerRecorder`, `Halloumi.Shuffler.AutomationAttributes.xml`), which already records track FX sends and sample triggers: channel mutes, sends and reverb levels would be more trigger types. To keep that easy, all dub state goes through `StemPlayer` (`SetChannelOn`, `StartSend` / `EndSend`, `SetReverbLevel`), so recording means logging those calls.
 
-## Later stem types
+## Dub channels (step 6, built)
 
-Drums, bass and other would come from Demucs run on the instrumental, so drums + bass + other ≈ instrumental. Then:
+The drums, bass and other stems come from Demucs run on the instrumental, so drums + bass + other = instrumental (see [Creating stems](#creating-stems-step-5-built)). Each is a channel with its own on/off, and the sends are per channel into two shared effects; the rules are in [What it does](#what-it-does) and [Which stream plays](#which-stream-plays).
 
-- the mode table gets a "separate stems" state (vocals + drums + bass + other) that's used once any of those is touched;
-- each stem gets a gain and a send with one VST, like the vocals.
+Design choices:
 
-Nothing in steps 1–4 assumes there are only two stems.
+- **Two shared effects, not one per channel.** That's how dub desks worked (one echo unit and one spring reverb on aux sends), it keeps the CPU and the plug-in settings down, and there's less to map to a small MIDI controller.
+- **Throw vs push.** Vocals and other are thrown (the channel drops out on release, leaving the echoes); drums are pushed (they play on: a snare delay under a steady beat). Bass has no send: echoing bass muddies the mix, and the buses cut it anyway.
+- **Reverb levels belong to the desk.** Mutes reset when the current track changes (the new track starts with every channel on), but reverb levels carry on, like a desk left as it was.
+- **The original plays whenever it can** (see [Which stream plays](#which-stream-plays)).
+- **Two-stem tracks keep working.** Some tracks will only ever have vocals and instrumental; they get two channels.
+
+### Tests (2026-11-30)
+
+**Mixing**, headless: Whole Lotta Love loaded as the engine loads it, with fake drums, bass and other made from its instrumental (×0.25, ×0.25, ×0.5, so every combination's expected output is known). A block 2:30 in, read through the `StemSet` DSP after each change:
+
+| Channels | Expected | Difference |
+|---|---|---|
+| Two stems: all on / vocals off / music off / both off / all on again | original / instrumental / vocals / silence / original | 0 (bit-identical) each |
+| Split: all on | original | 0 |
+| Vocals off | the instrumental stem | 0 |
+| Vocals and drums off | bass + other | 0 |
+| Only drums | drums | 0 |
+| Drums off | vocals + bass + other | 0 |
+| Everything off, then all on again | silence, then original | 0 |
+| Bass stem deleted | plays as vocals and music, "Missing the Bass stem, so it isn't split." | — |
+
+**Live**, a muted `BassPlayer`, from 2:30, listening to the two dub mixers:
+
+- Nothing reaches either bus while nothing is sent.
+- A vocal throw with the vocals dropped out brings them back and reaches the delay only; on release the vocals drop out.
+- A drum push reaches the delay, and the drums are still playing after it. Bass can't be sent.
+- A 50% drum reverb send reaches the reverb only, and setting it back to 0 closes it.
+- A throw on other survives a pause and play, and other drops out when it's let go.
