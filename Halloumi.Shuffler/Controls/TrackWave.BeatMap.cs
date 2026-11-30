@@ -35,12 +35,16 @@ namespace Halloumi.Shuffler.Controls
         private long _contextPosition = -1;
 
         private Button _btnBeatMap;
+        private Button _btnFindLoops;
         private Button _btnClicks;
         private ToolStripItem[] _beatMapMenuItems;
         private ToolStripMenuItem _mnuAddMarker;
         private ToolStripMenuItem _mnuRemoveMarker;
         private ToolStripMenuItem _mnuMoreBars;
         private ToolStripMenuItem _mnuFewerBars;
+
+        /// <summary>Find Loops... was clicked: open the loop browser (docs/loop-stems.md, "The loop browser").</summary>
+        public event EventHandler FindLoopsRequested;
 
         /// <summary>The map being shown: the track's, or the starting suggestion until it's edited.</summary>
         private TempoMap Map => BassTrack?.TempoMap ?? _draftMap;
@@ -79,13 +83,16 @@ namespace Halloumi.Shuffler.Controls
             _btnBeatMap = NewToolButton("Beat Map: Off", (sender, e) => BeatMapMode = !BeatMapMode);
             _btnClicks = NewToolButton("Click: Off", (sender, e) => Clicks = !Clicks);
             _btnClicks.Visible = false;
+            _btnFindLoops = NewToolButton("Find Loops...", (sender, e) => FindLoopsRequested?.Invoke(this, EventArgs.Empty));
 
             toolTip.SetToolTip(_btnBeatMap,
                 "Show the tempo map: right-click where a bar starts, Set Bar Marker. Drag a marker to move it. Right-click for more");
+            toolTip.SetToolTip(_btnFindLoops, "Search the sample library for loops to lay over this track, and audition them");
             toolTip.SetToolTip(_btnClicks, "Click on every beat of the map while playing (higher on the first beat of each bar)");
 
             flpPlaybackButtons.Controls.Add(_btnBeatMap);
             flpPlaybackButtons.Controls.Add(_btnClicks);
+            flpPlaybackButtons.Controls.Add(_btnFindLoops);
 
             _mnuAddMarker = new ToolStripMenuItem("Set Bar Marker (a bar starts at the cursor)");
             _mnuAddMarker.Click += (sender, e) => AddMarkerAtCursor();
@@ -113,6 +120,7 @@ namespace Halloumi.Shuffler.Controls
             _dragBeat = NoBeat;
             if (_beatMapMode) BeatMapMode = false;
             if (_btnBeatMap != null) _btnBeatMap.Visible = Mode == TrackWaveMode.Shuffler;
+            if (_btnFindLoops != null) _btnFindLoops.Visible = Mode == TrackWaveMode.Shuffler;
         }
 
         /// <summary>
@@ -244,6 +252,74 @@ namespace Halloumi.Shuffler.Controls
                 _clicks = false;
                 if (_btnClicks != null) _btnClicks.Text = "Click: Off";
             }
+        }
+
+        // ---------- loop auditioning (the loop browser, docs/loop-stems.md) ----------
+
+        /// <summary>
+        ///     The tempo map loops are laid onto: the track's, or the suggestion from the fades (not saved unless it's
+        ///     edited). Null if there's no beat to go on yet (a message says so).
+        /// </summary>
+        public TempoMap GetLoopTempoMap()
+        {
+            return EnsureMap() ? Map : null;
+        }
+
+        /// <summary>Where the playhead is while playing, otherwise the red cursor, in seconds.</summary>
+        public double PlayheadSeconds => BassTrack == null ? 0 : ToSeconds(PlayheadOrCursor());
+
+        public bool IsPlaying => _playing;
+
+        /// <summary>The track's file, as loaded.</summary>
+        public string TrackFile => BassTrack?.Filename;
+
+        /// <summary>Plays from the red cursor, as the Play button does (if it isn't playing already).</summary>
+        public void PlayFromCursor()
+        {
+            if (!_playing) Play();
+        }
+
+        /// <summary>Where the fade-in starts, in seconds, or -1 without one.</summary>
+        public double FadeInStartSeconds
+        {
+            get
+            {
+                long start, end;
+                return BassTrack != null && GetSection(WaveSection.FadeIn, out start, out end) ? ToSeconds(start) : -1;
+            }
+        }
+
+        /// <summary>Loops the fade-in section from its start (as selecting it and pressing Play does). False without one.</summary>
+        public bool LoopFadeIn()
+        {
+            long start, end;
+            if (BassTrack == null || !GetSection(WaveSection.FadeIn, out start, out end)) return false;
+
+            if (_playing) Stop();
+            SetActiveSection(WaveSection.FadeIn);
+            CurrentPosition = start;
+            Play();
+            return true;
+        }
+
+        /// <summary>The audition mixed into playback (null takes it out), without touching playback.</summary>
+        public void SetLoopAudition(Halloumi.Shuffler.AudioEngine.Loops.RenderedLoop audition, float level)
+        {
+            if (BassPlayer == null || BassPlayer.RawLoopTrack == null) return;
+            BassPlayer.SetRawLoopPreview(audition, level);
+        }
+
+        public void SetLoopAuditionLevel(float level)
+        {
+            BassPlayer?.SetRawLoopPreviewLevel(level);
+        }
+
+        /// <summary>Stops playback and takes the audition out.</summary>
+        public void StopLoopAudition()
+        {
+            if (BassPlayer == null) return;
+            if (_playing) Stop();
+            if (BassPlayer.RawLoopTrack != null) BassPlayer.SetRawLoopPreview(null, 0);
         }
 
         // ---------- painting ----------

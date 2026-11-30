@@ -24,6 +24,8 @@ namespace Halloumi.Shuffler.Forms
 
         private bool _saved;
 
+        private FrmFindLoops _findLoops;
+
         /// <summary>
         ///     Initializes a new instance of the <see cref="FrmShufflerDetails" /> class.
         /// </summary>
@@ -36,6 +38,7 @@ namespace Halloumi.Shuffler.Forms
             txtFadeInPosition.TextChanged += txtFadeInPosition_TextChanged;
             txtFadeOutStartPosition.TextChanged += txtFadeOutStartPosition_TextChanged;
             trackWave.PositionsChanged += trackWave_PositionsChanged;
+            trackWave.FindLoopsRequested += (sender, e) => OpenFindLoops();
 
             cmbSampleLength.SelectedIndexChanged += cmbSampleLength_SelectedIndexChanged;
             txtSampleStartPosition.TextChanged += txtSampleStartPosition_TextChanged;
@@ -67,6 +70,21 @@ namespace Halloumi.Shuffler.Forms
                 bassPlayer.ReloadTrack(filename);
             }
             return result;
+        }
+
+        /// <summary>Opens the loop browser for this track, or brings it to the front (docs/loop-stems.md).</summary>
+        private void OpenFindLoops()
+        {
+            if (Application == null) return;
+            if (_findLoops != null && !_findLoops.IsDisposed)
+            {
+                _findLoops.Activate();
+                return;
+            }
+
+            _findLoops = new FrmFindLoops(Application, trackWave, Filename);
+            _findLoops.FormClosed += (sender, e) => _findLoops = null;
+            _findLoops.Show(this);
         }
 
         public Track Track { get; private set; }
@@ -710,6 +728,7 @@ namespace Halloumi.Shuffler.Forms
         /// </summary>
         private void frmTrack_FormClosed(object sender, FormClosedEventArgs e)
         {
+            _findLoops?.Close();
             trackWave.Unload();
             if (!_saved) return;
 

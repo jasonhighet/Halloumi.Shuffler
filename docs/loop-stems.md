@@ -4,16 +4,17 @@ Extra layers for dub mode: a loop from the sample library (a percussion loop, a 
 
 The music isn't all on a grid. Hip hop, dub, reggae and funk drift, so a loop played at a constant tempo would drift with it. Each track gets a **tempo map** that follows its tempo, and each loop is rendered onto that map bar by bar, so it is in time everywhere, not just at the start.
 
-Step 1 (the tempo map) is built. Steps 2–4 are designed, not built.
+Steps 1–3 are built: the tempo map, rendering, and the loop browser with auditioning. Steps 4–5 are designed.
 
 | Step | What it adds | Status |
 |---|---|---|
 | 1 | Tempo map: bar markers set from the right-click menu in Shuffler Details, the grid drawn over the waveform, bar counts per section, a click track | Built (first map: Blackbird, 2026-12-01) |
-| 2 | Loop slots on a track, rendering loop stems, playing them as dub channels | Planned |
-| 3 | Loop picker reading CastingCouch's sample database: search, tempo and key filters, preview over the track | Planned |
-| 4 | Dragging a loop from CastingCouch onto a slot | Planned |
+| 2 | Rendering: a loop stretched (and transposed) onto the tempo map, bar by bar | Built 2026-12-01 (tested headless) |
+| 3 | The loop browser: its own window, searching CastingCouch's sample library by key (or atonal), genre and tempo, auditioning over the track | Built 2026-12-01 (search tested headless; not yet tried in the app) |
+| 4 | Loop slots on a track: assigned from the browser, rendered full length, saved with the track | Planned |
+| 5 | Playing them live: dub channels on the dub area, throws, pushes, reverb, MIDI | Planned |
 
-Step 1 is useful on its own (snapping, fade suggestions, beat-matching tracks whose tempo drifts), so it comes first.
+Step 1 is useful on its own (snapping, fade suggestions, beat-matching tracks whose tempo drifts), so it came first. Rendering comes next because the browser's audition and the slots both use it.
 
 ## What it does
 
@@ -88,105 +89,153 @@ A track with a tempo map has the **map's average tempo as its BPM** in the libra
 
 **Beat-matching doesn't change.** It keeps using each fade's own BPM (`StartBpm` / `EndBpm`, from the fade lengths), because those are the tempos at the two ends of a mix, and on a drifting track they differ from the average.
 
-## Loop slots (step 2)
+## Rendering (step 2)
 
-### What a slot holds
+`LoopRenderer` (`Halloumi.BassEngine/Loops/`) puts a loop onto a track's tempo map. It's used two ways: a few bars from the cursor for the browser's audition, and the whole track for a slot.
 
-Per track, per slot, saved with the track's extended attributes (`Loop.Perc1 = ...` and so on):
+**What it's given:** the loop file, its length in bars, the offset of its first beat (usually 0), the track bar the loop's bar 1 lines up with, a transpose in semitones, the tempo map, and the track's sample rate, channels and length.
 
-| Field | What it is |
-|---|---|
-| File | The loop's full path |
-| Bars | The loop's length in bars (1, 2, 4, 8, ...) |
-| Offset | Where the loop's first beat is in its file, in seconds (usually 0) |
-| Start bar | Which bar of the track the loop's bar 1 lines up with (usually 0) |
-| Gain | The loop's level against the track |
-| Rendered | Changed time of the map and the loop when it was rendered, so a stale render is noticed |
+**For each bar of the track**, from the map:
 
-The loop's own BPM isn't needed: bars and file length give it. CastingCouch's BPM (step 3) is used to suggest the bar count.
+1. take the matching bar of the loop (bar *k* mod Bars, counted from the loop's start bar);
+2. time-stretch it to the bar's length in the track, and transpose it, in one pass of BASS_FX's tempo processing (tempo and pitch change separately: the stretch doesn't change the pitch);
+3. write it at the bar's start. Each bar is stretched with a little of the loop before and after it, so the stretcher has run in, and the join to the bar before is a 5 ms crossfade that ends exactly on the bar line. A hit on the one isn't touched.
 
-### Rendering
+- **Timing.** BASS_FX stretches in short overlapping pieces, and slowing down brings hits early: by up to 50 ms with its default piece length, which would flam on drums. Two fixes:
+  - **Perc slots** stretch in 12 ms pieces (sequence 12 ms, seek window 6 ms, overlap 3 ms). Hits land within about 2 ms, from 80 to 140 BPM for a 120 BPM loop. **Extra slots** keep the stretcher's defaults, which sound smoother on tonal loops but let hits within a bar move by up to ±8 ms (±14 ms slowing by a third).
+  - **Each bar is lined up by its hits:** the onsets of the loop's bar, placed where they belong, are matched against the stretched audio within ±40 ms, and the bar is shifted to fit. Bar lines then land within about 1 ms for both. A bar with no clear hits (a pad) isn't shifted.
+- **Bar length in the loop:** its file's length (after the offset) divided by its bars, because loops are nearly always trimmed to whole bars and tagged BPMs are often rounded or guessed (2026-12-01: of 7,715 Reggae loops at 50–95 BPM, 865 were more than 5% off their file length; `01 drums 01.wav` is tagged 75.59 but is exactly 2 bars at 75). When the file's length is more than 4% off the tagged BPM (a file with a tail), the tagged BPM gives the bar and the loop wraps there, cutting the tail off, as CastingCouch does.
+- **Sample rate:** the loop is resampled to the track's rate in the same pass (it's stretched as if it were at the track's rate, and the pitch is moved back by the difference).
+- **Channels:** the output has the track's channels. A mono loop goes to both.
+- **Level** isn't rendered in: it's the slot's level, set at playback.
 
-For each bar of the track, from the tempo map:
+**The full render** is exactly the track's length in samples, at its rate, silent before the loop's first bar. It's a FLAC file in the stems folder, so it's copied to the live machine with the stems, but `StemLibrary` doesn't count it as a stem:
 
-1. take the matching bar of the loop (bar *k* mod Bars, from Offset);
-2. stretch it to the bar's length in the track (using BASS_FX tempo on a decode stream, which Shuffler already uses in `AudioStreamHelper`);
-3. write it at the bar's start, with a short crossfade at the joins so there are no clicks.
-
-The result is exactly the track's length in samples, at its sample rate, silent before the first bar. It's written to the stems folder, so it's copied to the live machine with the other stems, but `StemLibrary` doesn't count it as a stem:
-
-```
+```text
 <StemsFolder>\<Artist>\<Title> [Loop Perc 1].flac
 <StemsFolder>\<Artist>\<Title> [Loop Extra 1].flac
 ```
 
 Because it's lined up with the track sample for sample, everything that already works for stems works for it: seeking, skip sections, fade loops, raw loops, Shuffler's tempo change and extended mixes all stay in time with no extra code.
 
-- Bars are **time-stretched** (tempo changes, pitch doesn't), so loops stay in key however far the tempo moves.
-- Rendering needs no GPU, and should take seconds. It's done at home anyway.
-- Loop files can be OneDrive placeholders. Opening one downloads it, so rendering just opens the file. A file that really can't be opened is reported by name and the slot left as it was.
-- When the tempo map or a slot changes, the render is marked out of date in Shuffler Details, and re-rendered with one click.
+- Rendering needs no GPU, and should take seconds.
+- Tested headless 2026-12-01 with a synthetic 1-bar click loop at 120 BPM onto a drifting map (100, 97 and 102 BPM sections): bar lines within 1 ms; rendering a range in pieces gives exactly the same samples as in one go; +2 semitones turns 440 Hz into 494 Hz, with the loop at 44.1 kHz and the output at 48 kHz; the FLAC file is exactly the track's length. Not yet listened to on real loops.
+- Loop files can be OneDrive placeholders. Opening one downloads it. A file that really can't be opened is reported by name.
 
-### Playback: separate from stems
+## The loop browser (step 3)
 
-Loop channels are kept **separate from the stems**. They have their own type and their own DSP, and `StemType`, `StemLibrary`, `StemSet` and `DubChannel` don't change. A track's separated stems and its loop stems are opened, played and checked independently, so either can be missing without affecting the other.
+Its **own window** (`Forms/FrmFindLoops.cs`), opened with the **Find Loops...** button on Shuffler Details' waveform button row (next to Beat Map). Not modal: the waveform stays usable. It auditions against Shuffler Details' playback of the track, so it's used while preparing a track, not at the decks.
 
-- **`LoopSlot`**: `Perc1`, `Perc2`, `Extra1`, `Extra2`, with its own `SendKind` (Perc push, Extra throw) and reverb (all four), next to `DubChannel` but not part of it.
-- **`LoopSet`**: a DSP on the track's file decode stream, alongside `StemSet`'s. It **adds** each loop stem × its gain to the block, whatever `StemSet` has made of it. Because both DSPs sit under the reverse and tempo streams, Shuffler's tempo change, fades and the rest apply to the loops too. Same rules as `StemSet`: no locks, controls in single fields, ramps for on/off and sends, re-seek when the position jumps. When every loop channel is dropped out and nothing is sent, it leaves the block alone and doesn't read the files.
-- **Its own sends.** A `StemSend` has one ring, written by one DSP, so `LoopSet` can't share `StemSet`'s. It gets its own pair of `StemSend`s, feeding the **same** dub delay and dub reverb mixers. There are still only two plug-ins, and the loops' echoes mix with the stems' in the same delay.
-- `LoopSet` opens when the track has at least one loop stem of exactly the track's length and sample rate, the same check as stems. A bad loop stem is left out and the panel says why. The others still play.
+### The sample library: CastingCouch's
 
-`StemPlayer` (or a `LoopPlayer` beside it) drives it: loop channels on and off, throws, pushes, reverb levels, all reset to dropped out on every new track.
-
-### The Stems panel and MIDI
-
-- The loop channels appear on the Stems panel after the track's channels, only when the track has loop stems, so the panel looks as it does now otherwise. A track with loop stems but no separated stems shows only the loop channels.
-- MIDI (`BassPlayerMidiMapper`) needs on/off and send controls for the four slots.
-
-## Choosing loops: CastingCouch (steps 3 and 4)
-
-CastingCouch (`E:\Github\CastingCouch`) is a separate JUCE app for auditioning and stacking samples. Its index already holds what the picker needs.
+Shuffler reads CastingCouch's index **read-only** (System.Data.SQLite, which Shuffler already uses for its own library). CastingCouch does the scanning; Shuffler never writes to the database, and never indexes anything itself. If the database isn't there, the window says so.
 
 `%LOCALAPPDATA%\CastingCouch\CastingCouchLibrary.db` (SQLite, WAL), table `samples`:
 
 | Column | Use here |
 |---|---|
-| `file_path` | the loop's file |
-| `bpm` | to suggest the bar count, and to filter by tempo |
+| `file_path`, `file_name` | the loop's file, and its name in the list |
+| `genre_folder` | the genre filter |
+| `root_pitch_class` (0–11, empty when atonal), `mode` (`major` / `minor` / empty) | the key filter and transpose |
+| `bpm` | the tempo filter, the bar count, the bar length when rendering |
 | `duration_sec` | with BPM, the bar count |
-| `root_pitch_class` (0–11), `mode` | key filter for Extra slots |
-| `sample_type` (`loop` / `oneshot`) | only loops |
-| `metadata_source` | how much to trust the BPM: `ASD` (Ableton) > `HEADER` > `REGEX` > `INFERRED` |
-| `file_name`, `parent_folder`, `genre_folder` | text search (`sample_fts`, FTS5) |
+| `sample_type` (`loop` / `oneshot`) | loops only |
+| `metadata_source` | how far to trust the BPM: `ASD` (Ableton) > `HEADER` > `REGEX` > `INFERRED` |
+| `sample_fts` (FTS5 over file name, folder, genre) | the text search |
 
-On 2026-11-30 it held about 223,000 loops, 219,000 with a BPM.
+The database belongs to CastingCouch, so its schema can change under Shuffler. Read only these columns, and treat a missing one as "not known".
 
-**It has no bar count or first-beat position.** Bars come from `duration_sec × bpm / 240`, rounded, and usually come out whole (`Retro2_064Drum Loop Full.wav`: 115 BPM, 4.17 s, 2 bars). Some don't (`{614}__Drum Sample_.wav`: 120 BPM, 8.35 s, 4.2 bars, so a tail or a wrong BPM). So the picker suggests the bar count and you confirm it by ear. Offset defaults to 0.
+On 2026-12-01 it held about 223,000 samples. Loops by genre folder: Funk 42k, Synthwave 35k, Drum & Bass 31k, Indian 23k, Reggae 18k, House 15k, Metal 15k, Latin 14k, Hiphop 11k, and smaller ones. About 76,000 loops have no key (atonal).
 
-### The picker (step 3)
+### Filters
 
-In Shuffler Details, per slot:
+**Key.** The same as CastingCouch's browser (`SampleMetadata.h`, `SampleDatabase.cpp`), so results match between the two:
 
-- **Search** by text (FTS).
-- **Tempo filter** near the track's tempo, counting half and double speed, so hip hop at 90 finds loops at 90 and 180.
-- **Key filter** for Extra slots, against the track's `Key` (the library `Track` already has one), with the same "how far apart" choice as CastingCouch (exact, relative major/minor, a tolerance in semitones).
-- **Perc slots don't filter by key.** Percussion and drum loops are atonal (CastingCouch has the same idea), so key doesn't come into it.
-- **Preview:** the loop stretched onto the tempo map, played over the track from the playhead. A quick render of a few bars, not the whole track.
-- **Assign** sets the slot (file, suggested bars, offset 0) and renders.
+| Scope (for a D minor track) | Includes |
+|---|---|
+| **D min** | loops marked with the track's mode only |
+| **D min + D** | that, plus loops with a root note but no mode |
+| **D min + D + D maj** | any mode with a matching root (D major is the *parallel* major, not the relative one) |
+| **Atonal only (drums/breaks)** | loops with no key |
 
-Shuffler only **reads** CastingCouch's database, read-only, and never writes to it. If it isn't there, the picker falls back to choosing a file, with bars entered by hand.
+- **Tolerance:** how far a loop's root can be from the track's, in semitones: 0 (exact), ±1, **±2 (the default)**, ±4, ±5, ±6 (all). It's a distance in semitones, not a key relationship: with ±2, D minor finds C, C#, D, D# and E minor. F minor is 3 away, so it needs ±4.
+- **Auto-transpose:** a matching loop is moved to the track's root by the shortest way round (−6 to +5 semitones): a C minor loop goes up 2. The list shows it ("C min → +2"). Transposing moves the root only: a major loop stays major.
+- **Looking for: Perc loops / Extra loops** (two big buttons at the top). Perc searches Atonal only. Extra searches "D min + D": the track's mode plus loops with no mode marked, because most keyed loops in the library have no mode (2026-12-01: 245,000 samples with no mode, 56,000 minor, 4,000 major), so "D min" alone would hide most of them. The scope can still be changed.
+- The track's key comes from its `Key`, turned into a root and a mode. A track with no key has no key filter and no transpose.
 
-The database belongs to CastingCouch, so its schema can change under Shuffler. Read only the columns above, and treat a missing column as "not known".
+**Genre.** The sample library's genres are its folder names, a separate list from the music library's genres, and they often won't match. The window opens on the **track's genre only if it matches one of the sample genres** (ignoring case and spaces, so "Hip Hop" matches "Hiphop"), otherwise on **the last genre used**. Sample genres are never written to the music library. "All" is a choice.
 
-### Dragging from CastingCouch (step 4)
+**Tempo.** The same as CastingCouch: within **±30%** of the track's tempo by default, choosable 10, 20, 30, 40 or 50%. The track's tempo is the tempo map's at the cursor (or the track's BPM without a map). **Include half / double time** (off by default) also finds loops at half or double the tempo: a 180 BPM loop fits a 90 BPM track with each loop bar over half a track bar, no stretching.
 
-CastingCouch's raw drag (the default) drags the original file. Dropping it on a slot in Shuffler Details looks the path up in the database for BPM and key, then works like Assign. No change to CastingCouch is needed. Its rendered drag (Ctrl-drag) gives a bounce at a constant tempo, which isn't what's wanted here. The raw file is what gets rendered onto the map.
+**Text:** a search box over the file name, folder and genre (FTS).
+
+**Sort:** as CastingCouch: loops with a key first, then the smallest transpose, then the nearest BPM, then by name.
+
+### The list and auditioning
+
+Each row: name, genre, key and transpose, BPM, bars. **Bars** comes from `duration × BPM / 240`, rounded, and usually comes out whole (`Retro2_064Drum Loop Full.wav`: 115 BPM, 4.17 s, 2 bars). Some don't (`{614}__Drum Sample_.wav`: 120 BPM, 8.35 s, 4.2 bars), so the bar count can be changed.
+
+**Audition** (big buttons under the list):
+
+- **Loop In (next bar):** starts playback from the cursor if it isn't playing (otherwise the track plays on) and brings the selected loop in on the **next bar** of the tempo map. It's rendered 16 bars at a time ahead of the playhead (step 2's renderer), so it plays for as long as the track does; after a jump (clicking elsewhere, or the view loop wrapping round) it comes back in on the next bar.
+- **Loop Over Fade-In:** loops the fade-in section, with the loop over all of it from its first bar (rendered before playback starts, so it's in from the first beat every time round). Fade-ins usually make a good loop.
+- **Loop Out** takes the loop out (the track plays on); **Stop** stops both.
+- Selecting another loop while one is in swaps it **at the next bar line** (a 5 ms crossfade), or over the whole fade-in when looping that.
+- The loop's bar 1 is the tempo map's bar 1, so a 4-bar loop's phrase starts on bars 1, 5, 9... as in the full render.
+- **Level**, and **Bars** (1, 2, 3, 4, 6, 8, 12, 16, 24, 32) for a loop whose count came out wrong. A loop with no BPM gets its bars from its length at the track's tempo.
+- The audition is mixed into Shuffler Details' playback by `LoopPreview`, a DSP on the audition track's file stream, like the click track.
+
+Code: `Halloumi.Shuffler.Engine/LoopSamples/LoopSampleIndex.cs` (the search, read-only), `ShufflerApplication` (genres, search, the genre setting `LoopBrowserGenre`, rendering an audition), `TrackWave.BeatMap.cs` (`PlayFromCursor`, `LoopFadeIn`, `SetLoopAudition`, `StopLoopAudition`), `BassPlayer.SetRawLoopPreview`.
+
+Tested headless 2026-12-01 against the real library: genres; Reggae atonal near 72.3 BPM (Blackbird) finds 1,677 loops, D min + D finds 1,746, in about 110 ms; text search (FTS5) and half / double time work; track keys parse (Dm, Eb, Bbm, Gbm).
+
+### Using a loop (step 4, not built yet)
+
+A **slots strip** in the window shows the track's four slots: the loop each holds, its bars, transpose and level, with **Remove** and **Re-render**. Select a loop and click **Use for Perc 1** (Perc 2, Extra 1, Extra 2), big buttons, or right-click it, **Use for Perc 1**. Not drag and drop. That fills the slot and renders it (step 4).
+
+## Loop slots (step 4)
+
+Per track, per slot, saved with the track's extended attributes (`LoopPerc1 = ...` and so on, using `,` and `:` inside, like the tempo map):
+
+| Field | What it is |
+|---|---|
+| File | The loop's full path |
+| Bars | Its length in bars |
+| Loop BPM | From CastingCouch, if known (for the bar length) |
+| Offset | Where its first beat is in the file, in seconds (usually 0) |
+| Start bar | The track bar its bar 1 lines up with (usually bar 1) |
+| Transpose | The automatic shift plus any manual change, in semitones |
+| Level | Its level against the track |
+| Rendered | The tempo map it was rendered against (its saved text), so a stale render is noticed |
+
+- **Saved straight away** when a loop is used, removed or changed, not with Shuffler Details' OK, because the render file is written then anyway.
+- Each slot has a manual **± semitones** on top of the automatic transpose. Changing it re-renders.
+- When the tempo map changes after a render, the slot shows **out of date** and **Re-render**.
+- **They come back automatically:** whenever the track loads, its rendered loops are found and appear on the dub area.
+
+## Playing them live (step 5)
+
+### Separate from stems
+
+Loop channels are kept **separate from the stems**. They have their own type and their own DSP, and `StemType`, `StemLibrary`, `StemSet` and `DubChannel` don't change. A track's separated stems and its loop stems are opened, played and checked independently, so either can be missing without affecting the other.
+
+- **`LoopSlot`**: `Perc1`, `Perc2`, `Extra1`, `Extra2`. Perc slots **push** to the dub delay (play on, like Drums); Extra slots **throw** (drop out, the echoes ring on, like Other). All four have a reverb send.
+- **`LoopSet`**: a DSP on the track's file decode stream, alongside `StemSet`'s. It **adds** each loop stem × its level to the block, whatever `StemSet` has made of it. Because both DSPs sit under the reverse and tempo streams, Shuffler's tempo change, fades and the rest apply to the loops too. Same rules as `StemSet`: no locks, controls in single fields, ramps for on/off and sends, re-seek when the position jumps. When every loop channel is dropped out and nothing is sent, it leaves the block alone and doesn't read the files.
+- **Its own sends.** A `StemSend` has one ring, written by one DSP, so `LoopSet` can't share `StemSet`'s. It gets its own pair of `StemSend`s, feeding the **same** dub delay and dub reverb mixers. There are still only two plug-ins, and the loops' echoes mix with the stems' in the same delay.
+- `LoopSet` opens when the track has at least one loop stem of exactly the track's length and sample rate, the same check as stems. A bad loop stem is left out and the panel says why. The others still play.
+
+### The dub area and MIDI
+
+- The loop channels appear on the dub area (the Stems panel) after the track's own channels, only when the track has loop stems. A track with loop stems but no separated stems shows only the loop channels.
+- **They start dropped out (muted) on every track, every time.** Loops are added to a track, not part of it, so you bring them in.
+- MIDI (`BassPlayerMidiMapper`) gets on/off and send controls for the four slots.
 
 ## Not part of this
 
 - Sharing CastingCouch's stretching code (Signalsmith Stretch, C++). It only renders at one tempo, and Shuffler renders bar by bar itself with BASS_FX. Revisit only if BASS_FX sounds too rough on drums.
 - Loops that start and stop at set points (an arrangement). Where they play is decided live.
 - Choosing loops at the decks.
+- Linking to a running CastingCouch (following Shuffler's tempo and key, sending loops across). Considered 2026-12-01 and dropped: the browser is in Shuffler instead, reading CastingCouch's library.
 - Time signatures other than 4/4.
 - Recording the drop-ins and throws (same as [stems.md, Saving switch points](stems.md#saving-switch-points-later)).
 
@@ -196,8 +245,22 @@ Settled 2026-11-30:
 
 | Question | Decision |
 |---|---|
-| Loop channels in `StemType`, or separate? | Separate: `LoopSlot` and `LoopSet`, with their own sends ([Playback](#playback-separate-from-stems)) |
+| Loop channels in `StemType`, or separate? | Separate: `LoopSlot` and `LoopSet`, with their own sends ([Playback](#separate-from-stems)) |
 | Track BPM with a tempo map | The map's average, for the library and playlist generation; beat-matching keeps the fade BPMs |
 | Time-stretch or resample between bars | Time-stretch |
 | Key filter on Perc slots | No: percussion and drums are atonal |
 | Loop files not downloaded from OneDrive | Not a problem: opening the file downloads it |
+
+Settled 2026-12-01:
+
+| Question | Decision |
+|---|---|
+| Editing the tempo map | Bar markers from the right-click menu (Set Bar Marker, at the cursor); the bars between are counted. No dragging the grid, no double-clicks |
+| Finding loops | A browser window in Shuffler reading CastingCouch's library read-only, not a link to a running CastingCouch |
+| Genre to start on | The track's genre if it matches a sample genre, otherwise the last one used |
+| Tempo filter | CastingCouch's: ±30% (10–50%), half / double time as an option |
+| Key filter and transpose | CastingCouch's scopes, tolerance (±2 default) and shortest-way auto-transpose; Perc slots open on Atonal only |
+| Auditioning | 8 bars rendered onto the tempo map from the cursor, mixed into Shuffler Details' playback |
+| Putting a loop on a slot | Use for Perc 1 / ... buttons and right-click menu in the browser, not dragging |
+| Saving slots | Straight away, with the track's extended attributes |
+| Loops on a track next time | Load automatically, dropped out (muted) |

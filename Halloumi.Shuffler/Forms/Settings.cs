@@ -24,6 +24,7 @@ namespace Halloumi.Shuffler.Forms
             WaPlugin = "";
             FormStateSettings = "";
             SplitterPositions = "";
+            LoopBrowserGenre = "";
             MinimizeToTray = true;
             LimitSongLength = true;
             ExportPlaylistFolder = "";
@@ -229,6 +230,9 @@ namespace Halloumi.Shuffler.Forms
         public bool MixableTracksExcludeQueued { get; set; }
 
         public SoundOutput RawLoopOutput { get; set; }
+
+        /// <summary>The genre folder the Find Loops window last searched (docs/loop-stems.md, "Filters"); empty for all.</summary>
+        public string LoopBrowserGenre { get; set; }
 
         public bool EnableTrackFxAutomation { get; set; }
 

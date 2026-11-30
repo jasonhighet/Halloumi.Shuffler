@@ -203,6 +203,8 @@ A section becomes active when you click its coloured band, drag one of its edges
 
 **Beat Map** ("Beat Map" button, Shuffler mode). Shows and edits the track's tempo map: a line per beat and bar over the waveform, worked out from **bar markers**. Right-click where a bar starts, Set Bar Marker (it goes at the red cursor, like Set Fade-In Start); drag a marker to move it (follows the Snap setting). Each section shows its bar count and BPM; right-click for Remove Bar Marker, One More / One Fewer Bar Here and Clear. The grid itself can't be dragged. **Click** plays a click on every beat while looping. The fade sections can't be dragged while it's on. Code in `Controls/TrackWave.BeatMap.cs`; see [loop-stems.md](loop-stems.md#editing-it-in-shuffler-details).
 
+**Find Loops...** (Shuffler mode) opens the loop browser (`Forms/FrmFindLoops.cs`), a separate window: searches CastingCouch's sample library for Perc (atonal) or Extra (in key) loops by genre, key, tempo and text, and plays one over 8 bars of the track from the playhead, rendered onto the beat map. See [loop-stems.md](loop-stems.md#the-loop-browser-step-3).
+
 ### VolumeLevel
 
 `Controls/VolumeLevel.cs`

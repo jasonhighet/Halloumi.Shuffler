@@ -19,6 +19,9 @@ using Halloumi.Shuffler.AudioLibrary;
 using Halloumi.Shuffler.AudioLibrary.Helpers;
 using Halloumi.Shuffler.AudioLibrary.Models;
 using Halloumi.Shuffler.AudioLibrary.Samples;
+using Halloumi.Shuffler.AudioLibrary.LoopSamples;
+using Halloumi.Shuffler.AudioEngine.Loops;
+using Halloumi.Shuffler.AudioEngine.Mixing;
 using Halloumi.Shuffler.Forms;
 
 namespace Halloumi.Shuffler
@@ -1362,6 +1365,65 @@ namespace Halloumi.Shuffler
         public decimal GetSamplerDelayNotes() => Settings.Default.SamplerDelayNotes;
 
         public SoundOutput GetRawLoopOutput() => Settings.Default.RawLoopOutput;
+
+        // ---------- loop browser (docs/loop-stems.md, "The loop browser") ----------
+
+        /// <summary>True when CastingCouch's sample library is there to search.</summary>
+        public bool IsLoopSampleLibraryAvailable() => LoopSampleIndex.IsAvailable;
+
+        /// <summary>Where CastingCouch's sample library is expected.</summary>
+        public string GetLoopSampleLibraryPath() => LoopSampleIndex.DatabasePath;
+
+        /// <summary>The sample library's genre folders that have loops, most loops first.</summary>
+        public List<string> GetLoopSampleGenres() => LoopSampleIndex.GetGenres();
+
+        public List<LoopSample> SearchLoopSamples(LoopSampleQuery query) => LoopSampleIndex.Search(query);
+
+        /// <summary>
+        ///     The genre to open the loop browser on: the track's, if it matches a sample genre (ignoring case and
+        ///     spaces), otherwise the last one searched. Empty for all.
+        /// </summary>
+        public string GetLoopBrowserGenre(string trackGenre, IEnumerable<string> sampleGenres)
+        {
+            var genres = sampleGenres.ToList();
+            var simple = SimpleGenre(trackGenre);
+            var match = simple.Length == 0 ? null : genres.FirstOrDefault(x => SimpleGenre(x) == simple);
+            if (match != null) return match;
+
+            var last = Settings.Default.LoopBrowserGenre ?? "";
+            return genres.Contains(last) ? last : "";
+        }
+
+        public void SetLoopBrowserGenre(string genre)
+        {
+            if ((Settings.Default.LoopBrowserGenre ?? "") == (genre ?? "")) return;
+            Settings.Default.LoopBrowserGenre = genre ?? "";
+            Settings.Default.Save();
+        }
+
+        private static string SimpleGenre(string genre)
+        {
+            return new string((genre ?? "").Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        }
+
+        /// <summary>A track's key as a root (0 = C) and mode. False when it has no key.</summary>
+        public bool GetTrackKeyRoot(string filename, out int root, out bool minor)
+        {
+            var track = GetTrackByFilename(filename);
+            return LoopSampleIndex.ParseTrackKey(track?.Key, out root, out minor);
+        }
+
+        /// <summary>
+        ///     Renders some bars of a loop onto a track's tempo map, for auditioning (docs/loop-stems.md, "Rendering").
+        ///     Decodes the loop file, so call it off the UI thread.
+        /// </summary>
+        public RenderedLoop RenderLoopAudition(LoopSource loop, TempoMap map, string trackFile, int fromBar, int bars)
+        {
+            using (var renderer = LoopRenderer.ForTrack(loop, map, trackFile))
+            {
+                return renderer.RenderBars(fromBar, bars);
+            }
+        }
 
         /// <summary>
         ///     Where the named splitter was last dragged to, in pixels; 0 if it never has been.
