@@ -680,52 +680,6 @@ namespace Halloumi.Shuffler.Forms
         }
 
         /// <summary>
-        ///     Immediately creates stems for a single track using the given preset, split into drums, bass and other
-        ///     too when <paramref name="split" /> (from Edit Shuffler Details), asking only if the track already has
-        ///     stems. A track with vocals and instrumental can then just be split. Modal: returns when finished or
-        ///     stopped.
-        /// </summary>
-        public static void CreateStemsNow(IWin32Window owner, ShufflerApplication application, string filename, StemPreset preset,
-            bool split)
-        {
-            if (string.IsNullOrEmpty(filename) || IsRunning) return;
-
-            var job = StemJob.Create;
-            var status = application.GetStemStatus(filename);
-            if (split && status.HasBasicStems && !status.HasSplitStems)
-            {
-                var answer = MessageBox.Show(owner,
-                    "This track already has vocal and instrumental stems.\n\n" +
-                    "Yes: keep them, and split the instrumental into drums, bass and other.\n" +
-                    "No: make all the stems again.",
-                    "Create Stems", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-                if (answer == DialogResult.Cancel) return;
-                if (answer == DialogResult.Yes) job = StemJob.Split;
-            }
-            else if (status.Found.Count > 0)
-            {
-                var answer = MessageBox.Show(owner, "This track already has stems. Replace them?", "Create Stems",
-                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
-                if (answer == DialogResult.Cancel) return;
-            }
-
-            var reason = job == StemJob.Split ? application.WhyStemsCantBeSplit() : application.WhyStemsCantBeCreated(preset, split);
-            if (reason != null)
-            {
-                MessageBox.Show(owner, reason, "Create Stems", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            application.StemPreset = preset;
-            application.SplitStems = split;
-            using (var form = new FrmCreateStems(application, new List<string> { filename }, preset, split, startImmediately: true,
-                       immediateJob: job))
-            {
-                form.ShowDialog(owner);
-            }
-        }
-
-        /// <summary>
         ///     Shows the window without blocking, owned by the main window, so DJing carries on while it works.
         ///     A window shown this way disposes itself when it closes.
         /// </summary>

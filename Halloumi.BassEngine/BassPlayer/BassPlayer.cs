@@ -579,5 +579,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public void PlayRawLoop() => _rawLooper.Play();
 
         public void StopRawLoop() => _rawLooper.Stop();
+
+        public void SetRawLoopClicks(Mixing.TempoMap map) => _rawLooper.SetClicks(map);
     }
 }

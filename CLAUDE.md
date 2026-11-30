@@ -126,6 +126,10 @@ There are two unrelated `Track` classes — do not confuse them:
 
 The engine `Track` extends `AudioStream` and holds BASS channel handles. The library `Track` is a plain data object serialised to XML.
 
+## Designing the UI
+
+The user has dyspraxia. Design for big mouse targets and menu clicks: right-click menu items that act at the red cursor (like Set Fade-In Start), not double-clicks, precise drags or keyboard shortcuts. Anything draggable should have a menu alternative. Live DJing controls go on MIDI. See [docs/ui.md](docs/ui.md#designing-for-the-user).
+
 ## Key patterns
 
 - **Events not polling** — UI controls subscribe to `BassPlayer` events (`OnTrackChange`, `OnEndFadeIn`, `OnTrackQueued`, `OnVolumeChanged`, etc.)
@@ -168,6 +172,6 @@ Detailed docs are in `docs/`:
 - [docs/settings.md](docs/settings.md) — settings reference
 - [docs/mixer-waveform.md](docs/mixer-waveform.md) — the Mixer view's waveform strip: moving the coming mix's fades in whole sections (manual mix mode), kept as part of the extended mix
 - [docs/stems.md](docs/stems.md) — dub mode: pre-rendered stems (vocals, instrumental, drums, bass, other) for the current track as four dub channels with delay throws/pushes and reverb sends; design and build steps
-- [docs/loop-stems.md](docs/loop-stems.md) — design (not built): loop samples rendered onto a per-track tempo map as extra dub channels (Perc 1/2, Extra 1/2); loops picked from CastingCouch's sample database
+- [docs/loop-stems.md](docs/loop-stems.md) — tempo map (built: Beat Map mode on the Shuffler Details waveform, `TempoMap`, click track) and the design (not built) for loop samples rendered onto a per-track tempo map as extra dub channels (Perc 1/2, Extra 1/2); loops picked from CastingCouch's sample database
 - [docs/replay-gain.md](docs/replay-gain.md) — ReplayGain 2.0: measured and tagged when Shuffler Details first opens a track; played at tag + 6 dB preamp
 - [docs/fade-suggestions.md](docs/fade-suggestions.md) — how fade positions are suggested, and the harness (`tools/fade-eval/`) that scores them against hand-set fades

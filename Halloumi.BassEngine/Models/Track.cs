@@ -72,6 +72,12 @@ namespace Halloumi.Shuffler.AudioEngine.Models
         public string StemStatus { get; internal set; } = "";
 
         /// <summary>
+        ///     Where every beat of the track is, set by hand in Shuffler Details (docs/loop-stems.md, "The tempo
+        ///     map"). Null if it hasn't been set. Saved with the extended attributes.
+        /// </summary>
+        public global::Halloumi.Shuffler.AudioEngine.Mixing.TempoMap TempoMap { get; set; }
+
+        /// <summary>
         ///     Gets a description of the track
         /// </summary>
         public override string Description

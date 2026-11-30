@@ -10,7 +10,6 @@ using Halloumi.Shuffler.AudioEngine.Models;
 using Halloumi.Common.Windows.Forms;
 using Halloumi.Common.Windows.Helpers;
 using Halloumi.Shuffler.AudioEngine.BassPlayer;
-using Halloumi.Shuffler.AudioEngine.Stems;
 using AE = Halloumi.Shuffler.AudioEngine;
 using Halloumi.Shuffler.AudioLibrary;
 using Halloumi.Shuffler;
@@ -894,89 +893,34 @@ namespace Halloumi.Shuffler.Forms
 
         // ---------- stems (docs/stems.md) ----------
 
-        private ComboBox _cmbStemPreset;
-        private CheckBox _chkSplitStems;
-
-        /// <summary>Shows whether the track has stems in the stems library.</summary>
+        /// <summary>
+        ///     Shows whether the track has stems in the stems library. Stems are made from the playlist and library
+        ///     menus, not here.
+        /// </summary>
         private void BindStems()
         {
             if (Application == null)
             {
-                btnCreateStems.Visible = false;
                 lblStems.Visible = false;
-                if (_cmbStemPreset != null) _cmbStemPreset.Visible = false;
-                if (_chkSplitStems != null) _chkSplitStems.Visible = false;
                 return;
             }
 
-            if (_cmbStemPreset == null)
-            {
-                _cmbStemPreset = new ComboBox
-                {
-                    DropDownStyle = ComboBoxStyle.DropDownList,
-                    Width = 175,
-                    Margin = new Padding(4, 14, 7, 8)
-                };
-                _cmbStemPreset.Items.Add("General (BS-Roformer)");
-                _cmbStemPreset.Items.Add("Rock (RiffForge)");
-                _cmbStemPreset.SelectedIndex = Application.StemPreset == StemPreset.Rock ? 1 : 0;
-                _cmbStemPreset.SelectedIndexChanged += (s, e) =>
-                    Application.StemPreset = _cmbStemPreset.SelectedIndex == 1 ? StemPreset.Rock : StemPreset.General;
+            // stems may be being created from the playlist or library while this window is open
+            FrmCreateStems.RunningChanged += FrmCreateStems_RunningChanged;
+            FormClosed += (s, e) => FrmCreateStems.RunningChanged -= FrmCreateStems_RunningChanged;
 
-                flowLayoutPanel1.Controls.Add(_cmbStemPreset);
-                flowLayoutPanel1.Controls.SetChildIndex(_cmbStemPreset,
-                    flowLayoutPanel1.Controls.GetChildIndex(btnCreateStems) + 1);
-
-                // split into drums, bass and other too (or, for a track with vocals and instrumental, just that)
-                _chkSplitStems = new CheckBox
-                {
-                    AutoSize = true,
-                    Text = "+ drums, bass, other",
-                    Checked = Application.SplitStems,
-                    Margin = new Padding(4, 16, 7, 8)
-                };
-                _chkSplitStems.CheckedChanged += (s, e) => Application.SplitStems = _chkSplitStems.Checked;
-                flowLayoutPanel1.Controls.Add(_chkSplitStems);
-                flowLayoutPanel1.Controls.SetChildIndex(_chkSplitStems,
-                    flowLayoutPanel1.Controls.GetChildIndex(_cmbStemPreset) + 1);
-
-                // stems may be being created from the playlist or library while this window is open
-                FrmCreateStems.RunningChanged += FrmCreateStems_RunningChanged;
-                FormClosed += (s, e) => FrmCreateStems.RunningChanged -= FrmCreateStems_RunningChanged;
-            }
-            else
-            {
-                _cmbStemPreset.SelectedIndex = Application.StemPreset == StemPreset.Rock ? 1 : 0;
-                _chkSplitStems.Checked = Application.SplitStems;
-            }
-
-            // one run at a time
-            btnCreateStems.Enabled = !FrmCreateStems.IsRunning;
-            _cmbStemPreset.Enabled = !FrmCreateStems.IsRunning;
-            _chkSplitStems.Enabled = !FrmCreateStems.IsRunning;
-
-            var status = Application.GetStemStatus(Filename);
-            lblStems.Text = status.Message;
+            ShowStemStatus();
         }
 
-        /// <summary>A stems run started or ended: refresh the button and the stems line (it may have just made this track's).</summary>
+        private void ShowStemStatus()
+        {
+            lblStems.Text = Application.GetStemStatus(Filename).Message;
+        }
+
+        /// <summary>A stems run started or ended: refresh the stems line (it may have just made this track's).</summary>
         private void FrmCreateStems_RunningChanged(object sender, EventArgs e)
         {
-            if (!IsDisposed) BindStems();
-        }
-
-        /// <summary>
-        ///     Splits the track into vocals and instrumental (and drums, bass and other, if ticked) and saves them in
-        ///     the stems library (FrmCreateStems: modal, with Stop).
-        /// </summary>
-        private void btnCreateStems_Click(object sender, EventArgs e)
-        {
-            if (Application == null) return;
-            var preset = _cmbStemPreset != null && _cmbStemPreset.SelectedIndex == 1
-                ? StemPreset.Rock
-                : StemPreset.General;
-            FrmCreateStems.CreateStemsNow(this, Application, Filename, preset, _chkSplitStems != null && _chkSplitStems.Checked);
-            BindStems();
+            if (!IsDisposed) ShowStemStatus();
         }
 
         /// <summary>

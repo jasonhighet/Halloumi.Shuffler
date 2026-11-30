@@ -1,14 +1,14 @@
-# Loop stems (design)
+# Loop stems
 
 Extra layers for dub mode: a loop from the sample library (a percussion loop, a scratch, an instrument riff) assigned to a track, rendered into a full-length stem that plays in time with the track, and played live as a dub channel: dropped in and out, thrown or pushed to the dub delay, sent to the dub reverb.
 
 The music isn't all on a grid. Hip hop, dub, reggae and funk drift, so a loop played at a constant tempo would drift with it. Each track gets a **tempo map** that follows its tempo, and each loop is rendered onto that map bar by bar, so it is in time everywhere, not just at the start.
 
-Nothing here is built yet.
+Step 1 (the tempo map) is built. Steps 2–4 are designed, not built.
 
 | Step | What it adds | Status |
 |---|---|---|
-| 1 | Tempo map: beat markers in Shuffler Details, the grid drawn over the waveform, drag lines onto the hits, snapping, a click track | Planned |
+| 1 | Tempo map: bar markers set from the right-click menu in Shuffler Details, the grid drawn over the waveform, bar counts per section, a click track | Built (first map: Blackbird, 2026-12-01) |
 | 2 | Loop slots on a track, rendering loop stems, playing them as dub channels | Planned |
 | 3 | Loop picker reading CastingCouch's sample database: search, tempo and key filters, preview over the track | Planned |
 | 4 | Dragging a loop from CastingCouch onto a slot | Planned |
@@ -34,43 +34,59 @@ A track can have up to four **loop slots**:
 
 ### What it is
 
-A list of **beat markers**, each "beat *n* of the track is at *t* seconds", in the track's **file time** (before Shuffler's own tempo change, so the map doesn't depend on what it's mixed with).
+A list of **bar markers**, each "a bar starts at *t* seconds", in the track's **file time** (before Shuffler's own tempo change, so the map doesn't depend on what it's mixed with). Saved as beat markers ("beat *n* is at *t* seconds"), where each marker's beat is a multiple of 4.
 
-- Beat 0 is the **first beat of a bar** (the "one"). Bars are every 4 beats from there.
-- Between two markers the tempo is constant: beat positions are spread evenly between them.
+- The first marker is beat 0, the **first beat of bar 1** (the "one"). Bars are every 4 beats from there.
+- Between two markers the tempo is constant: the beats are spread evenly between them.
 - Before the first marker and after the last, the tempo of the nearest section carries on.
 - One marker plus a BPM is a constant-tempo track. House and drum and bass need no more, so there's one model for every kind of music.
 
-The important property: **a marker only changes the two sections either side of it.** Bars already checked stay where they are, so the map can be put right from left to right, and you stop when it's right.
+The important property: **nothing that wasn't marked by hand is fixed in place, and the markers never move unless they're dragged.** The map is worked out from the markers: you put in points you know are the one, and the map follows.
 
 ### Editing it, in Shuffler Details
 
-1. The map starts from the detected `BeatGrid` (`Halloumi.BassEngine/Helpers/BeatAnalysis.cs`): one tempo and one anchor beat.
-2. **Mark bar 1:** click the first beat of a bar. The detected anchor can be half a beat out (it can lock on to the off-beats), so this is always set by hand.
-3. The grid is drawn over the waveform: a thin line per beat, a heavier one per bar.
-4. Where a line has drifted off its kick or snare, **drag it onto the hit**. That adds a marker for that beat. Its beat number comes from the line that was dragged, so beats are never counted or typed.
-5. Carry on until the lines sit on the hits all the way through. A steady track is done after step 2, and a drifting one might need 10–20 markers.
+On the waveform's button row, **Beat Map: Off/On** switches beat map mode. While it's on, the map is drawn instead of the fade sections' grids, and the fade sections can't be dragged (switch it off to edit them).
+
+The first version (2026-11-30) let you drag the grid's beat lines. That was hard to use on a drifting track like Blackbird: dragging one beat stretched every beat between its neighbours. So the grid can't be dragged now. You only place bar markers.
+
+1. **The starting map** comes from the **fade sections**, which are set on the beat but not always on the one. There's a bar marker at the start of the fade-in. Each other fade edge gets one only if it comes out a whole number of bars from there: the fades' lengths give their beat counts, and the beats between the fade-in and the fade-out are counted at the average of the two fades' tempos, then checked against the beat detected in between (up to two beats either way). On Blackbird the fade-out comes out at 142 beats, not a whole number of bars, so it gets no marker. Without a fade-in, the map starts from the detected beat at the middle of the track. The suggestion isn't kept unless it's edited: the view details say "(suggested from the fades: right-click where a bar starts, Set Bar Marker)".
+2. **Add bar markers:** right-click where a bar starts, **Set Bar Marker**. Like Set Fade-In Start, it goes at the red cursor (which the right-click puts there). It's a menu choice, not a double-click, because a double-click near a marker could move it. A marker is a yellow line with a triangle.
+3. **The bars are counted** from the markers either side, at the tempo of the section the new marker lands in (outside the markers, the nearest section's). A count is only wrong if the tempo drifts by half a bar over the section, so markers can be far apart: 16 bars apart allows about 3% drift. Markers after it are renumbered if the count changes; none of them moves.
+4. **Check the counts:** each section between markers shows "16 bars · 72.40 BPM". If a count is wrong, right-click in the section, **One More Bar Here** / **One Fewer Bar Here**. The markers after it are renumbered; nothing moves.
+5. **Drag a marker** to move it. Its bar counts stay the same. A drag past a neighbouring marker is ignored.
+6. **The grid:** a faint line per beat, a heavier one per bar, a pink one on bar 1 (the first marker), with bar numbers along the top. Zoomed out, only bars or every 4 bars are drawn.
 
 Help with seeing and hearing it:
 
-- **Hits shown on the waveform:** small ticks where `BeatAnalysis`'s onset envelope peaks, so a 20 ms error is visible.
-- **Snap:** a dropped line snaps to the strongest hit within about ±50 ms. Hold a key to place it freely.
-- **Click track:** a click on every beat (accent on the one), played over the track from the playhead. Once loops are assigned, the loop itself can be played instead. The ear has the last word.
-- **Snap every line** (maybe): moves every beat to its nearest hit in one go. It's a suggestion to check by ear, and risky on loose tracks.
-- **Halve / double:** hip hop is often detected at double speed and reggae at half speed. One toggle on the grid fixes it.
+- **Snap:** adding and dragging markers follow the waveform's **Snap** setting (snap to the detected beat, as for the fade edges; Ctrl reverses it). The detected beat is often not quite right on these tracks, so leave Snap off to place markers exactly.
+- **Hits:** cyan ticks along the bottom where the drum hits are (taller for stronger hits), when 60 seconds or less is in view (`BeatAnalysis.GetHits`).
+- **Click: Off/On** (shown in beat map mode): a click on every beat while playing, higher and louder on the first beat of each bar (`BeatClicker`, a DSP on the audition loop's file stream, so it follows every jump). The ear has the last word.
+- **Remove Bar Marker** (right-click on a marker): the sections either side merge. The last marker can't be removed. Removing the first makes the next one bar 1.
+- **Clear Beat Map** (right-click): back to the suggestion from the fades.
+- The view details show where the red cursor is: "Beat map: bar 12 beat 3 · 87.40 BPM here · 6 bar markers".
 
-All mouse, no keyboard needed apart from the snap modifier.
+Not built: tapping along while the track plays to drop markers. Maybe later.
+
+The map is saved with **OK** on Shuffler Details, like everything else there. **Cancel** keeps the saved one.
+
+Code: `Halloumi.BassEngine/Mixing/TempoMap.cs` (the map, no BASS: `AddBarMarker`, `MoveMarker`, `ChangeSectionBars`, `RemoveMarker`), `Halloumi.Shuffler/Controls/TrackWave.BeatMap.cs` (the editing), `BeatAnalysis.GetHits`, `Halloumi.BassEngine/BassPlayer/BeatClicker.cs` (through `BassPlayer.SetRawLoopClicks`, `RawLooper.SetClicks`). The engine `Track` holds it as `TempoMap`.
+
+Tested headless 2026-12-01: bar markers added between, before and after markers are counted at the local tempo, and the markers after them are renumbered without moving; a marker within half a bar of another is refused; One Fewer Bar and removing the first marker renumber correctly. The click track (tested 2026-11-30) puts its clicks exactly on the map's beats. The editing on the waveform hasn't been tried in the app yet.
 
 ### Storing it
 
-Extended attributes (`ExtendedAttributesHelper`) are string key/value pairs, saved in the shared `Halloumi.Shuffler.ExtendedAttributes.xml`. The map goes in one key, for example:
+Extended attributes (`ExtendedAttributesHelper`) are string key/value pairs, separated by `;` and `=`, saved in the shared `Halloumi.Shuffler.ExtendedAttributes.xml`. So the map uses `,` and `:`:
 
 ```
-BeatMarkers = "0:1.234;32:17.880;96:51.002;..."    (beat:seconds, sorted by beat)
-BeatMarkersBpm = "88.42"                              (tempo when there's only one marker)
+BeatMarkers=-16:10.0000,0:22.1000,16:34.0000,48:58.3000;    (beat:seconds, sorted by beat)
+BeatMarkersBpm=79.5030;                                       (tempo when there's only one marker)
 ```
 
-Once a track has a tempo map, **its BPM is the map's average tempo**: beats from the first marker to the last, divided by the time between them (or the map's BPM when there's one marker). Saving the map updates the BPM, so mixing, the BPM column and playlist generation all use it.
+### The track's BPM
+
+A track with a tempo map has the **map's average tempo as its BPM** in the library: the BPM column, and playlist generation (`ShufflerHelper`, when the library loads the track's attributes). It's normalised into Shuffler's 68–136 range like every other BPM.
+
+**Beat-matching doesn't change.** It keeps using each fade's own BPM (`StartBpm` / `EndBpm`, from the fade lengths), because those are the tempos at the two ends of a mix, and on a drifting track they differ from the average.
 
 ## Loop slots (step 2)
 
@@ -181,7 +197,7 @@ Settled 2026-11-30:
 | Question | Decision |
 |---|---|
 | Loop channels in `StemType`, or separate? | Separate: `LoopSlot` and `LoopSet`, with their own sends ([Playback](#playback-separate-from-stems)) |
-| Track BPM with a tempo map | The map's average tempo |
+| Track BPM with a tempo map | The map's average, for the library and playlist generation; beat-matching keeps the fade BPMs |
 | Time-stretch or resample between bars | Time-stretch |
 | Key filter on Perc slots | No: percussion and drums are atonal |
 | Loop files not downloaded from OneDrive | Not a problem: opening the file downloads it |

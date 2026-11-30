@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Un4seen.Bass;
 
@@ -330,6 +331,101 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
                 _gridCache[bucket] = grid;
             }
             return grid;
+        }
+
+        /// <summary>A drum hit (an onset) found in the audio.</summary>
+        public struct Hit
+        {
+            public Hit(double seconds, double strength)
+            {
+                Seconds = seconds;
+                Strength = strength;
+            }
+
+            public double Seconds { get; }
+
+            /// <summary>How strong it is, from 0 to 1 (1 = among the strongest hits in the track).</summary>
+            public double Strength { get; }
+        }
+
+        private double _hitScale = -1;
+
+        /// <summary>The onset strength of the strongest hits in the track (the 99th percentile), for scaling.</summary>
+        private double HitScale
+        {
+            get
+            {
+                if (_hitScale >= 0) return _hitScale;
+                var positive = _phaseEnvelope.Where(x => x > 0).ToArray();
+                _hitScale = positive.Length < 100 ? 0 : Percentile(positive, 0.99);
+                return _hitScale;
+            }
+        }
+
+        /// <summary>
+        ///     The strongest hit within a distance of a position (docs/loop-stems.md, "Snap"): what a tempo map line
+        ///     dropped near a kick or snare snaps to.
+        /// </summary>
+        /// <returns>The hit's position, or null if there is no clear hit there.</returns>
+        public double? FindHit(double seconds, double radiusSeconds)
+        {
+            var scale = HitScale;
+            if (scale <= 0) return null;
+
+            var centre = (seconds - _latency - _startTime) * FramesPerSecond;
+            var first = Math.Max(1, (int) Math.Floor(centre - radiusSeconds * FramesPerSecond));
+            var last = Math.Min(_phaseEnvelope.Length - 2, (int) Math.Ceiling(centre + radiusSeconds * FramesPerSecond));
+
+            var best = -1;
+            for (var i = first; i <= last; i++)
+            {
+                if (!IsPeak(i)) continue;
+                if (best < 0 || _phaseEnvelope[i] > _phaseEnvelope[best]) best = i;
+            }
+            if (best < 0 || _phaseEnvelope[best] < 0.15 * scale) return null;
+
+            return FrameTime(best);
+        }
+
+        /// <summary>The hits in a range, for drawing (weak ones are left out).</summary>
+        public List<Hit> GetHits(double startSeconds, double endSeconds)
+        {
+            var hits = new List<Hit>();
+            var scale = HitScale;
+            if (scale <= 0) return hits;
+
+            var first = Math.Max(1, (int) Math.Floor((startSeconds - _latency - _startTime) * FramesPerSecond));
+            var last = Math.Min(_phaseEnvelope.Length - 2, (int) Math.Ceiling((endSeconds - _latency - _startTime) * FramesPerSecond));
+            for (var i = first; i <= last; i++)
+            {
+                if (!IsPeak(i) || _phaseEnvelope[i] < 0.15 * scale) continue;
+                hits.Add(new Hit(FrameTime(i), Math.Min(1, _phaseEnvelope[i] / scale)));
+            }
+            return hits;
+        }
+
+        /// <summary>A local peak of the onset envelope (the highest within 3 frames, 30 ms, either side).</summary>
+        private bool IsPeak(int i)
+        {
+            var value = _phaseEnvelope[i];
+            if (value <= 0) return false;
+            for (var j = Math.Max(0, i - 3); j <= Math.Min(_phaseEnvelope.Length - 1, i + 3); j++)
+            {
+                if (j == i) continue;
+                if (_phaseEnvelope[j] > value || (_phaseEnvelope[j] == value && j < i)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>The position of an envelope peak, placed between frames by fitting a parabola through it.</summary>
+        private double FrameTime(int i)
+        {
+            var a = _phaseEnvelope[i - 1];
+            var b = _phaseEnvelope[i];
+            var c = _phaseEnvelope[i + 1];
+            var denominator = a - 2 * b + c;
+            var offset = denominator == 0 ? 0 : Math.Max(-0.5, Math.Min(0.5, 0.5 * (a - c) / denominator));
+            return _startTime + (i + offset) / FramesPerSecond + _latency;
         }
 
         /// <summary>

@@ -125,7 +125,6 @@
             btnOK = new Halloumi.Common.Windows.Controls.Button();
             pnlButtons = new Halloumi.Common.Windows.Controls.Panel();
             flowLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
-            btnCreateStems = new Halloumi.Common.Windows.Controls.Button();
             lblStems = new Halloumi.Common.Windows.Controls.Label();
             flpButtonsLeft = new System.Windows.Forms.FlowLayoutPanel();
             label6 = new Halloumi.Common.Windows.Controls.Label();
@@ -1420,7 +1419,6 @@
             // flowLayoutPanel1
             // 
             flowLayoutPanel1.BackColor = System.Drawing.Color.Transparent;
-            flowLayoutPanel1.Controls.Add(btnCreateStems);
             flowLayoutPanel1.Controls.Add(lblStems);
             flowLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Left;
             flowLayoutPanel1.Location = new System.Drawing.Point(407, 2);
@@ -1429,16 +1427,6 @@
             flowLayoutPanel1.Padding = new System.Windows.Forms.Padding(10, 9, 0, 9);
             flowLayoutPanel1.Size = new System.Drawing.Size(1400, 76);
             flowLayoutPanel1.TabIndex = 2;
-            // 
-            // btnCreateStems
-            // 
-            btnCreateStems.Location = new System.Drawing.Point(17, 17);
-            btnCreateStems.Margin = new System.Windows.Forms.Padding(7, 8, 7, 8);
-            btnCreateStems.Name = "btnCreateStems";
-            btnCreateStems.Size = new System.Drawing.Size(220, 46);
-            btnCreateStems.TabIndex = 0;
-            btnCreateStems.Text = "Create Stems...";
-            btnCreateStems.Click += btnCreateStems_Click;
             // 
             // lblStems
             // 
@@ -1716,7 +1704,6 @@
         private System.Windows.Forms.ColumnHeader colSample;
         private Halloumi.Common.Windows.Controls.Button btnRenameSample;
         private System.Windows.Forms.FlowLayoutPanel flowLayoutPanel1;
-        private Halloumi.Common.Windows.Controls.Button btnCreateStems;
         private Halloumi.Common.Windows.Controls.Label lblStems;
         private System.Windows.Forms.Panel panel5;
         private Common.Windows.Controls.Button btnCopyRight;

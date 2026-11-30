@@ -80,6 +80,17 @@ namespace Halloumi.Shuffler.AudioLibrary.Helpers
 
             track.Bpm = BpmHelper.GetAdjustedBpmAverage(track.StartBpm, track.EndBpm);
 
+            // a track with a tempo map: its BPM (the library column, playlist generation) is the map's average
+            // tempo. Beat-matching keeps using the fades' own BPMs (StartBpm / EndBpm). docs/loop-stems.md
+            if (attributes.ContainsKey(ExtendedAttributesHelper.BeatMarkersKey) &&
+                attributes.ContainsKey(ExtendedAttributesHelper.BeatMarkersBpmKey))
+            {
+                var map = AudioEngine.Mixing.TempoMap.Parse(attributes[ExtendedAttributesHelper.BeatMarkersKey],
+                    attributes[ExtendedAttributesHelper.BeatMarkersBpmKey]);
+                if (map != null && map.AverageBpm > 0)
+                    track.Bpm = BpmHelper.NormaliseBpm(Convert.ToDecimal(map.AverageBpm));
+            }
+
             return attributes;
         }    }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Halloumi.Shuffler.AudioEngine.Helpers;
+using Halloumi.Shuffler.AudioEngine.Mixing;
 using Halloumi.Shuffler.AudioEngine.Models;
 
 namespace Halloumi.Shuffler.AudioEngine.BassPlayer
@@ -15,6 +16,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         private readonly MixingDesk _desk;
         private readonly TrackLoader _loader;
         private readonly SyncDispatcher _syncs;
+        private BeatClicker _clicker;
 
         public RawLooper(MixingDesk desk, TrackLoader loader, SyncDispatcher syncs)
         {
@@ -62,6 +64,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public void Unload()
         {
             if (Track == null) return;
+            SetClicks(null);
             _loader.Unload(Track);
             Track = null;
         }
@@ -150,6 +153,23 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         {
             if (Track == null) return;
             AudioStreamHelper.Pause(Track);
+        }
+
+        /// <summary>
+        ///     Clicks on every beat of a tempo map while the loop plays (null for none), to check the map by ear
+        ///     (docs/loop-stems.md, "Click track"). The map is copied: change it, then call this again.
+        /// </summary>
+        public void SetClicks(TempoMap map)
+        {
+            if (map == null || Track == null)
+            {
+                _clicker?.Dispose();
+                _clicker = null;
+                return;
+            }
+
+            if (_clicker == null) _clicker = new BeatClicker(Track.SourceChannelId, map.Clone());
+            else _clicker.Map = map.Clone();
         }
 
         private static void SetSyncs(Track track)

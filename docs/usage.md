@@ -33,7 +33,7 @@ The most technically demanding phase. Each song must have its fade-in and fade-o
 - Define **FadeOutStart / FadeOutEnd** — the section that fades down at the end when mixing out
 - Optionally define a **SkipStart / SkipEnd** section to trim a middle portion of the song
 - Goal is to make mixed tracks run **2–3 minutes** (some genres 3–4+ minutes)
-- For chosen tracks, **Create Stems** (Edit Shuffler Details, or right-click in the library or the playlist) splits them into vocals and instrumental for dub mode. It takes about two minutes a track on the home PC's GPU, and is never done while DJing. See [stems.md](stems.md)
+- For chosen tracks, **Create Stems** (right-click in the library or the playlist) splits them into vocals and instrumental for dub mode. It takes about two minutes a track on the home PC's GPU, and is never done while DJing. See [stems.md](stems.md)
 
 **Critical constraint:** fade points must land exactly on the beat. The BPM is derived from these points — if they are off-beat, the BPM will be wrong and the track will mix incorrectly with everything else.
 

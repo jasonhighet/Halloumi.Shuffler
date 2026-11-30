@@ -69,7 +69,8 @@ namespace Halloumi.Shuffler.Controls
             Edge,
             Section,
             Range,
-            Pan
+            Pan,
+            BeatLine
         }
 
         private const decimal ZoomRatio = 0.5M;
@@ -361,6 +362,9 @@ namespace Halloumi.Shuffler.Controls
             flpPlaybackButtons.Controls.Add(btnMoveForward);
             flpPlaybackButtons.Controls.Add(btnKeys);
 
+            BuildBeatMapControls(toolTip);
+            flpPlaybackButtons.Controls.SetChildIndex(btnKeys, flpPlaybackButtons.Controls.Count - 1);
+
             _mnuSnap = new ToolStripMenuItem("Snap to Beat");
             _mnuSnap.Click += (sender, e) => SnapToBeat = !SnapToBeat;
             _mnuSuggest = new ToolStripMenuItem("Suggest Fade Sections");
@@ -460,6 +464,7 @@ namespace Halloumi.Shuffler.Controls
             _playPosition = -1;
             _fadeInCandidates = null;
             _fadeOutCandidates = null;
+            ResetBeatMap();
 
             LoadTrackWaveData();
             StartBeatAnalysis();
@@ -473,6 +478,7 @@ namespace Halloumi.Shuffler.Controls
         public void Unload()
         {
             CancelAnalysis();
+            _clicks = false;
             BassPlayer.UnloadRawLoopTrack();
             _timer.Stop();
             _playing = false;
@@ -733,6 +739,7 @@ namespace Halloumi.Shuffler.Controls
         /// </summary>
         private void DrawCandidates(Graphics g)
         {
+            if (_beatMapMode) return;
             foreach (var section in new[] { WaveSection.FadeIn, WaveSection.FadeOut })
             {
                 var candidates = Candidates(section);
@@ -768,6 +775,7 @@ namespace Halloumi.Shuffler.Controls
         {
             section = WaveSection.None;
             index = -1;
+            if (_beatMapMode) return false;
 
             foreach (var candidateSection in new[] { WaveSection.FadeIn, WaveSection.FadeOut })
             {
@@ -1388,7 +1396,7 @@ namespace Halloumi.Shuffler.Controls
             var candidate = CurrentCandidate(_activeSection);
             if (candidates != null && candidate >= 0) loop += $" (suggestion {candidate + 1} of {candidates.Count})";
 
-            lblViewDetails.Text = $"View: {start} to {end} ({length})   Cursor: {position}   Loop: {loop}";
+            lblViewDetails.Text = $"View: {start} to {end} ({length})   Cursor: {position}   Loop: {loop}" + BeatMapText();
         }
 
         #endregion
@@ -1426,7 +1434,8 @@ namespace Halloumi.Shuffler.Controls
 
             DrawWaveBitmap(g, area);
             DrawSectionFills(g, area);
-            DrawBeatGrids(g, area);
+            if (_beatMapMode) DrawTempoMap(g, area);
+            else DrawBeatGrids(g, area);
             DrawRangeDrag(g, area);
             DrawMarkers(g, area);
             DrawSectionBands(g, area);
@@ -1756,6 +1765,7 @@ namespace Halloumi.Shuffler.Controls
 
         private Edge HitTestEdge(int x, int y)
         {
+            if (_beatMapMode) return Edge.None;
             var best = Edge.None;
             var bestDistance = int.MaxValue;
 
@@ -1780,7 +1790,7 @@ namespace Halloumi.Shuffler.Controls
 
         private WaveSection HitTestBand(int x, int y)
         {
-            if (y < RulerHeight || y > RulerHeight + BandHeight) return WaveSection.None;
+            if (_beatMapMode || y < RulerHeight || y > RulerHeight + BandHeight) return WaveSection.None;
 
             foreach (var section in Sections())
             {
@@ -1801,6 +1811,8 @@ namespace Halloumi.Shuffler.Controls
             _mouseDownX = e.X;
             _mouseDownPosition = PositionAt(e.X);
             _dragMoved = false;
+
+            if (BeatMapMouseDown(e)) return;
 
             if (e.Button == MouseButtons.Left)
             {
@@ -1854,6 +1866,7 @@ namespace Halloumi.Shuffler.Controls
             switch (_drag)
             {
                 case DragMode.None:
+                    if (BeatMapHover(e.X)) break;
                     WaveSection hoverSection;
                     int hoverCandidate;
                     if (HitTestEdge(e.X, e.Y) != Edge.None) picWaveForm.Cursor = Cursors.SizeWE;
@@ -1886,6 +1899,12 @@ namespace Halloumi.Shuffler.Controls
                     _dragMoved = true;
                     MoveSection(_dragSection, SnapPosition(_dragSectionStart + position - _mouseDownPosition));
                     OnSectionEdited(true);
+                    break;
+
+                case DragMode.BeatLine:
+                    if (!_dragMoved && !moved) break;
+                    _dragMoved = true;
+                    DragBeatLineTo(position);
                     break;
 
                 case DragMode.Pan:
@@ -1939,6 +1958,12 @@ namespace Halloumi.Shuffler.Controls
 
                 case DragMode.Pan:
                     return;
+
+                case DragMode.BeatLine:
+                    EndBeatLineDrag();
+                    if (_dragMoved) return;
+                    drag = DragMode.Pending; // a click on a line: put the cursor there, as anywhere else
+                    break;
             }
 
             if (e.Button != MouseButtons.Left && e.Button != MouseButtons.Right) return;
@@ -2239,6 +2264,10 @@ namespace Halloumi.Shuffler.Controls
                 "  Drag elsewhere   Zoom to the range dragged (as click then Shift+click)\n" +
                 "  Right-click      Set / Move commands at the cursor\n" +
                 "  Wheel            Zoom around the pointer;  Shift+Wheel scrolls;  middle-drag pans\n" +
+                (Mode == TrackWaveMode.Shuffler
+                    ? "  Beat Map: On     Right-click where a bar starts, Set Bar Marker (at the cursor); drag a marker to\n" +
+                      "                   move it (snaps if Snap is on); right-click: Remove, One More / Fewer Bar, Clear\n"
+                    : "") +
                 "  +  /  -          Zoom in / out;  Ctrl+0 shows the whole track\n\n" +
                 "The Zoom In / Zoom Out / < / > buttons change the view as a loop, as before: they deselect the section.",
                 "Waveform Shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -2454,6 +2483,7 @@ namespace Halloumi.Shuffler.Controls
             mnuSetSampleOffset.Enabled = CurrentSample != null;
 
             if (_mnuSnap != null) _mnuSnap.Checked = _snap;
+            BeatMapMenuOpening();
             if (_mnuSuggest != null) _mnuSuggest.Visible = shuffler;
         }
 

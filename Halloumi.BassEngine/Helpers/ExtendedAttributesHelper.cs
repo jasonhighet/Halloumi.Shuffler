@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Xml.Serialization;
 using Halloumi.Common.Helpers;
+using Halloumi.Shuffler.AudioEngine.Mixing;
 using Halloumi.Shuffler.AudioEngine.Models;
 
 namespace Halloumi.Shuffler.AudioEngine.Helpers
@@ -162,7 +163,19 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
             {
                 track.Key = attributes["Key"];
             }
+
+            string markers, bpm;
+            track.TempoMap = attributes.TryGetValue(BeatMarkersKey, out markers) &&
+                             attributes.TryGetValue(BeatMarkersBpmKey, out bpm)
+                ? TempoMap.Parse(markers, bpm)
+                : null;
         }
+
+        /// <summary>The tempo map's markers ("beat:seconds,..."; docs/loop-stems.md, "Storing it").</summary>
+        public const string BeatMarkersKey = "BeatMarkers";
+
+        /// <summary>The tempo map's tempo when it has one marker.</summary>
+        public const string BeatMarkersBpmKey = "BeatMarkersBpm";
 
         /// <summary>
         ///     Gets the shuffler attributes.
@@ -306,6 +319,12 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
 
             if (track.Key != "")
                 attributes.Add("Key", track.Key);
+
+            if (track.TempoMap != null)
+            {
+                attributes.Add(BeatMarkersKey, track.TempoMap.MarkersText());
+                attributes.Add(BeatMarkersBpmKey, track.TempoMap.BpmText());
+            }
 
             SaveExtendedAttributes(track.Description, attributes);
         }

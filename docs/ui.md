@@ -2,6 +2,15 @@
 
 The UI layer lives in `Halloumi.Shuffler/`. It is built with Windows Forms and styled with ComponentFactory.Krypton 4.3.2. All UI code references `ShufflerApplication` for any business logic or audio operations — it does not talk to `BassPlayer` or `Library` directly.
 
+## Designing for the user
+
+The user has dyspraxia, so the UI is designed to avoid fiddly actions:
+
+- **Big buttons and menu items**, not small targets or gestures that need precision.
+- **Right-click menu items that act at the red cursor** (like Set Fade-In Start, Set Bar Marker) rather than double-clicks or precise drags. A double-click near something draggable can move it by accident.
+- **The mouse over the keyboard.** Keyboard shortcuts can exist, but they're never the main way to do something. Live DJing controls go on MIDI.
+- Where something can be dragged, give it a menu alternative too.
+
 ---
 
 ## Main window — frmMain
@@ -192,6 +201,8 @@ A section becomes active when you click its coloured band, drag one of its edges
 
 **Auto Fades** ("Auto Fades" button). Moves both fade sections to their first suggestion. A track with no saved attributes gets this automatically when the analysis finishes, unless the fades have been changed by then. Nothing is saved until OK is pressed on the form: suggestions are starting points to audition and adjust.
 
+**Beat Map** ("Beat Map" button, Shuffler mode). Shows and edits the track's tempo map: a line per beat and bar over the waveform, worked out from **bar markers**. Right-click where a bar starts, Set Bar Marker (it goes at the red cursor, like Set Fade-In Start); drag a marker to move it (follows the Snap setting). Each section shows its bar count and BPM; right-click for Remove Bar Marker, One More / One Fewer Bar Here and Clear. The grid itself can't be dragged. **Click** plays a click on every beat while looping. The fade sections can't be dragged while it's on. Code in `Controls/TrackWave.BeatMap.cs`; see [loop-stems.md](loop-stems.md#editing-it-in-shuffler-details).
+
 ### VolumeLevel
 
 `Controls/VolumeLevel.cs`
@@ -252,7 +263,7 @@ Small dialog that asks for one value from a list, with an optional check box. Us
 
 Editor for a track's Shuffler details: fade-in / fade-out / skip / pre-fade-in sections (on a `TrackWave`), loop counts, track rank, track FX triggers and track samples. The "Calculate" buttons detect the tempo of the audio around the fade section (`TrackWave.DetectBpmAround`) and set the fade length to 16 beats at that tempo.
 
-The button strip shows whether the track has stems (`ShufflerApplication.GetStemStatus`). **Create Stems...** splits the track into vocals and instrumental and saves them in the stems library (`FrmCreateStems`, also on the library's and the playlist's track right-click menus). See [stems.md](stems.md).
+The button strip shows whether the track has stems (`ShufflerApplication.GetStemStatus`). Stems are created from the library's and the playlist's track right-click menus (`FrmCreateStems`). See [stems.md](stems.md).
 
 ### frmEditTrackSamples
 
