@@ -493,7 +493,8 @@ namespace Halloumi.Shuffler.Controls
             if (track == null) return "";
             _peaks.TryGetValue(track.Filename ?? "", out var peaks);
             var segments = string.Join(";", track.Segments.Select(s => s.Kind + ":" + s.FileStart + "-" + s.FileEnd));
-            return string.Join("|", track.Filename, track.Offset, track.HeardStart, segments, peaks != null);
+            return string.Join("|", track.Filename, track.Offset, track.HeardStart, segments, track.MixInLength,
+                track.MixOutLength, peaks != null);
         }
 
         private Bitmap RenderRow(MixOverviewTrack[] tracks, Axis axis, Size size)
@@ -535,49 +536,94 @@ namespace Halloumi.Shuffler.Controls
             var halfHeight = Math.Max(1, middle - 2);
             var heard = track.HeardStart;
             var drawnTo = left;
+            var shades = new Dictionary<MixOverviewSegmentKind, Brush>();
+            var waves = new Dictionary<MixOverviewSegmentKind, Brush>();
 
-            foreach (var segment in track.Segments)
+            try
             {
-                var x0 = axis.ToX(track.Offset + heard, size.Width);
-                var x1 = axis.ToX(track.Offset + heard + segment.Length, size.Width);
-                heard += segment.Length;
-                if (x1 <= x0) continue;
-
-                var secondsPerPixel = segment.Length / (x1 - x0);
-                var from = Math.Max(x0, left);
-                var to = Math.Min(x1, right);
-                if (to <= from) continue;
-                drawnTo = Math.Max(drawnTo, to);
-
-                var shade = GetShade(segment.Kind);
-                if (shade != Color.Empty)
-                    using (var brush = new SolidBrush(shade))
-                        g.FillRectangle(brush, from, 0, to - from, size.Height);
-
-                using (var pen = new Pen(GetWaveColor(segment.Kind)))
+                foreach (var segment in track.Segments)
                 {
-                    if (peaks == null)
-                    {
-                        g.DrawLine(pen, from, middle, to, middle);
-                    }
-                    else
-                    {
-                        for (var x = from; x < to; x++)
-                        {
-                            var start = segment.FileStart + (x - x0) * secondsPerPixel;
-                            var height = (int)(peaks.GetPeak(start, start + secondsPerPixel) * halfHeight);
-                            g.DrawLine(pen, x, middle - height, x, middle + height);
-                        }
-                    }
-                }
+                    var segmentStart = heard;
+                    var x0 = axis.ToX(track.Offset + heard, size.Width);
+                    var x1 = axis.ToX(track.Offset + heard + segment.Length, size.Width);
+                    heard += segment.Length;
+                    if (x1 <= x0) continue;
 
-                // a dashed line where a looped section starts again
-                if (segment.Repeat > 0 && x0 >= left)
-                    using (var pen = new Pen(RepeatLineColor) { DashStyle = DashStyle.Dash })
-                        g.DrawLine(pen, x0, 0, x0, size.Height - 1);
+                    var secondsPerPixel = segment.Length / (x1 - x0);
+                    var from = Math.Max(x0, left);
+                    var to = Math.Min(x1, right);
+                    if (to <= from) continue;
+                    drawnTo = Math.Max(drawnTo, to);
+
+                    // drawn a pixel at a time, as a saved extended mix's span can start or end part-way into a segment
+                    for (var x = from; x < to; x++)
+                    {
+                        var offset = (x - x0) * secondsPerPixel;
+                        var kind = GetDrawnKind(track, segment.Kind, segmentStart + offset);
+
+                        var shade = GetBrush(shades, kind, GetShade(kind));
+                        if (shade != null) g.FillRectangle(shade, x, 0, 1, size.Height);
+
+                        var height = 0;
+                        if (peaks != null)
+                        {
+                            var start = segment.FileStart + offset;
+                            height = (int)(peaks.GetPeak(start, start + secondsPerPixel) * halfHeight);
+                        }
+
+                        g.FillRectangle(GetBrush(waves, kind, GetWaveColor(kind)), x, middle - height, 1,
+                            height * 2 + 1);
+                    }
+
+                    // a dashed line where a looped section starts again
+                    if (segment.Repeat > 0 && x0 >= left)
+                        using (var pen = new Pen(RepeatLineColor) { DashStyle = DashStyle.Dash })
+                            g.DrawLine(pen, x0, 0, x0, size.Height - 1);
+                }
+            }
+            finally
+            {
+                foreach (var brush in shades.Values.Concat(waves.Values).Where(x => x != null))
+                    brush.Dispose();
             }
 
             return drawnTo;
+        }
+
+        private static Brush GetBrush(Dictionary<MixOverviewSegmentKind, Brush> brushes, MixOverviewSegmentKind kind,
+            Color color)
+        {
+            if (!brushes.TryGetValue(kind, out var brush))
+            {
+                brush = color == Color.Empty ? null : new SolidBrush(color);
+                brushes[kind] = brush;
+            }
+
+            return brush;
+        }
+
+        /// <summary>
+        ///     How a moment of a track is drawn. With a saved extended mix, its span is drawn as the fade instead of
+        ///     the fade section: the mix into the track from the start of its fade-in, the mix out of it from the
+        ///     start of its fade-out (into the fade-out repeats or the tail, if the mix runs on that long).
+        /// </summary>
+        private static MixOverviewSegmentKind GetDrawnKind(MixOverviewTrack track, MixOverviewSegmentKind kind,
+            double heard)
+        {
+            if (kind == MixOverviewSegmentKind.Intro || kind == MixOverviewSegmentKind.PreFadeIn) return kind;
+
+            if (track.MixInLength > 0 && heard >= 0 && heard < track.MixInLength)
+                return MixOverviewSegmentKind.FadeIn;
+
+            if (track.MixOutLength > 0 && heard >= track.FadeOutHeardStart
+                                      && heard < track.FadeOutHeardStart + track.MixOutLength)
+                return MixOverviewSegmentKind.FadeOut;
+
+            // past a shorter mix the incoming track plays on at full volume, and the outgoing one has stopped
+            if (kind == MixOverviewSegmentKind.FadeIn && track.MixInLength > 0) return MixOverviewSegmentKind.Body;
+            if (kind == MixOverviewSegmentKind.FadeOut && track.MixOutLength > 0) return MixOverviewSegmentKind.Tail;
+
+            return kind;
         }
 
         private static Color GetShade(MixOverviewSegmentKind kind)

@@ -103,11 +103,11 @@
             // spllLeftRight.Panel1
             // 
             this.spllLeftRight.Panel1.Controls.Add(this.trackMixerControl);
-            this.spllLeftRight.Panel1.Controls.Add(this.stemsControl);
-            // 
+            //
             // spllLeftRight.Panel2
-            // 
+            //
             this.spllLeftRight.Panel2.Controls.Add(this.SamplerControl);
+            this.spllLeftRight.Panel2.Controls.Add(this.stemsControl);
             this.spllLeftRight.Size = new System.Drawing.Size(1275, 479);
             this.spllLeftRight.SplitterDistance = 622;
             this.spllLeftRight.TabIndex = 5;
@@ -128,7 +128,7 @@
             this.stemsControl.Margin = new System.Windows.Forms.Padding(4);
             this.stemsControl.Name = "stemsControl";
             this.stemsControl.Padding = new System.Windows.Forms.Padding(0, 0, 0, 6);
-            this.stemsControl.Size = new System.Drawing.Size(622, 296);
+            this.stemsControl.Size = new System.Drawing.Size(648, 296);
             this.stemsControl.TabIndex = 1;
             // 
             // samplerControl

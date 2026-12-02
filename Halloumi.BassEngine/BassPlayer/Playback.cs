@@ -398,12 +398,13 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             var next = NextTrack;
 
             // ran out with nothing queued: show the last track on its own
-            if (current == null) return MixOverviewBuilder.Build(null, previous, null, null);
+            if (current == null) return MixOverviewBuilder.Build(null, previous, null, null, 0);
 
             var isFadingOut = MixOverviewBuilder.IsFadingOut(previous, PlayState == PlayState.Playing);
-            var saved = next == null ? null : GetSavedFadeMoves(current, next);
+            var saved = next == null ? null : GetSavedFadeMoves(current, next, _comingMix);
             if (saved != null) saved.IsManualMixMode = _manualMixer.IsOn;
-            return MixOverviewBuilder.Build(isFadingOut ? previous : null, current, next, saved);
+            var mixInLength = previous == null ? 0 : GetSavedFadeMoves(previous, current, _mixIntoCurrent).MixLength;
+            return MixOverviewBuilder.Build(isFadingOut ? previous : null, current, next, saved, mixInLength);
         }
 
         // ---------- moving the coming mix's fades (docs/mixer-waveform.md) ----------
@@ -413,11 +414,19 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         // drops it (TrackLoader). The moves are part of the mix: they are saved only when the manual mix is saved as
         // an extended mix (TriggerRecorder.RecordExtendedMix), and a pair with an extended mix starts from them.
 
-        private readonly object _savedFadeMovesLock = new object();
-        private SavedFadeMoves _savedFadeMoves;
-        private Track _savedFadeMovesCurrent;
-        private Track _savedFadeMovesNext;
-        private DateTime _savedFadeMovesRead;
+        // what is saved for the coming mix (current → next) and for the mix into the current track (previous →
+        // current), cached for the overview
+        private readonly SavedMixCache _comingMix = new SavedMixCache();
+        private readonly SavedMixCache _mixIntoCurrent = new SavedMixCache();
+
+        private class SavedMixCache
+        {
+            public readonly object Lock = new object();
+            public SavedFadeMoves Saved;
+            public Track From;
+            public Track To;
+            public DateTime Read;
+        }
 
         /// <summary>
         ///     Moves the current track's fade-out to the given number of sections from its own place. False if not in
@@ -515,23 +524,23 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         ///     What is saved for the mix from one track into another, cached for the overview (which asks many times
         ///     a second) and re-read every few seconds in case a recorded mix was saved meanwhile.
         /// </summary>
-        private SavedFadeMoves GetSavedFadeMoves(Track current, Track next)
+        private static SavedFadeMoves GetSavedFadeMoves(Track from, Track to, SavedMixCache cache)
         {
-            lock (_savedFadeMovesLock)
+            lock (cache.Lock)
             {
-                if (_savedFadeMoves != null && _savedFadeMovesCurrent == current && _savedFadeMovesNext == next
-                    && DateTime.UtcNow - _savedFadeMovesRead < TimeSpan.FromSeconds(3))
-                    return _savedFadeMoves;
+                if (cache.Saved != null && cache.From == from && cache.To == to
+                    && DateTime.UtcNow - cache.Read < TimeSpan.FromSeconds(3))
+                    return cache.Saved;
             }
 
-            var saved = ReadSavedFadeMoves(current, next);
+            var saved = ReadSavedFadeMoves(from, to);
 
-            lock (_savedFadeMovesLock)
+            lock (cache.Lock)
             {
-                _savedFadeMoves = saved;
-                _savedFadeMovesCurrent = current;
-                _savedFadeMovesNext = next;
-                _savedFadeMovesRead = DateTime.UtcNow;
+                cache.Saved = saved;
+                cache.From = from;
+                cache.To = to;
+                cache.Read = DateTime.UtcNow;
             }
 
             return saved;
@@ -548,7 +557,8 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             {
                 IsRecordedMix = isRecordedMix,
                 FadeOutShift = isRecordedMix ? mix.FadeOutShift : 0,
-                FadeInShift = isRecordedMix ? mix.FadeInShift : 0
+                FadeInShift = isRecordedMix ? mix.FadeInShift : 0,
+                MixLength = isRecordedMix ? mix.FadeLength : 0
             };
         }
 

@@ -265,7 +265,7 @@ Rules, live: a throw from Full and from Instrumental is Full while held and Inst
 
 ## Controls (steps 4 and 6, built)
 
-`Controls/StemsControl.cs`: a **Stems** strip at the top of the track mixer's side of the **Mixer** view, above Track FX, so Stems, Track FX and manual mixing are close together. Mouse only, no keyboard shortcuts. One row per dub channel:
+`Controls/StemsControl.cs`: a **Stems** strip at the top of the Samples side of the **Mixer** view, above the sampler. Mouse only, no keyboard shortcuts. One row per dub channel:
 
 - the **channel button** (Vocals, Drums, Bass, Other; or Vocals, Music), lit while the channel plays: click to drop it out or bring it back;
 - **Throw** (vocals, other) or **Push** (drums), lit while held;

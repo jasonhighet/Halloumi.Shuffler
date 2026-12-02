@@ -28,9 +28,13 @@ A waveform strip on the **Mixer** view. It shows the current track, with the end
   - the fade-in section, repeated once per start loop;
   - the body, from the end of the fade-in to the start of the fade-out, **with the skip section cut out**;
   - the fade-out section, repeated once per end loop;
-  - the **tail**, from the end of the fade-out to the end of the file, drawn dim grey. It isn't normally heard, but manual mixing (and a recorded extended mix) can keep a track playing past its fade-out.
+  - the **tail**, from the end of the fade-out to the end of the file, drawn dim grey. It isn't normally heard, but manual mixing (and a recorded extended mix) can keep a track playing past its fade-out. The next track has no tail: it stops at the end of its own fade-out, so the strip is no wider than it needs to be.
   The skipped audio never appears. Loop repeats are separated by a thin dashed line.
 - **Shading.** The fade-in and fade-out sections are shaded in different colours. The pre-fade-in gets a lighter shade.
+- **Saved extended mixes.** When a pair has a saved extended mix, the shading shows the mix's saved length (`ExtendedMixAttributes.FadeLength`) instead of the default sections, on both tracks: the outgoing track from the start of its fade-out, the incoming track from the start of its fade-in. This applies to the coming mix (current → next) and to the mix into the current track (previous → current).
+  - A mix longer than the fade-out runs on into the fade-out's repeats (when it loops at the end, enough repeats are shown to cover the mix) or into the tail. A mix longer than the fade-in runs on into the incoming track's body.
+  - If the mix is shorter than the sections, the rest of the outgoing track's fade-out is drawn dim grey (it stops when the mix ends), and the rest of the incoming track's fade-in is drawn as body.
+  - The length comes from `Playback.ReadSavedFadeMoves` (`SavedFadeMoves.MixLength`) and reaches the control as `MixOverviewTrack.MixInLength` / `MixOutLength`. Dragging still moves the fade sections themselves.
 - **Playhead.** The part of each playing track already played is dimmed, and a line marks the position. The next track gets a playhead once it starts (its pre-fade-in).
 - **Labels.** Each track's label starts where the track starts. The top row also shows the time until the mix starts.
 - **Height.** The strip sits in the top half of a splitter. Dragging the splitter sets its height, which is remembered as `Mixer.Waveform` in the `SplitterPositions` setting. Until it is first dragged, the strip takes a quarter of the view. The Samples divider below it works the same way (`Mixer.Samples`, half the width until dragged). Both use `Controls/SplitterMemory.cs`, which puts the saved position back whenever the view changes size. (The height used to be applied once while the view still had its design size, and the splitter then stretched it as the window opened full size, so the strip came up much taller than it was dragged to.)
@@ -47,7 +51,7 @@ If the current track has run out with nothing queued, the last track is shown on
 ### Known limits of step 1
 
 - **Track time, not wall-clock time.** Positions are in each track's own time. During a mix the outgoing track's tempo is changed to match the incoming one, so the two playheads can drift apart slightly.
-- **Extended mixes** (recorded manual mixes) can make a fade-out run longer than its section. The strip shows the section as set; the playhead carries on into the tail.
+- **Extended mixes** (recorded manual mixes) can make a fade-out run longer than its section. The strip shades the mix's saved length (see *Saved extended mixes* above). That length is in the incoming track's time, so with a tempo change the outgoing track's shading can be slightly off.
 - **Manual mix mode** can loop the fade-out forever. The strip shows the fade-out repeated `EndLoopCount` times, and the playhead stays in the last repeat.
 
 ## How it is built

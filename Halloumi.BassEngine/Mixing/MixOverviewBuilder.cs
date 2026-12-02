@@ -27,33 +27,43 @@ namespace Halloumi.Shuffler.AudioEngine.Mixing
         public int FadeOutShift { get; set; }
 
         public int FadeInShift { get; set; }
+
+        /// <summary>
+        ///     The recorded mix's length in seconds, from the incoming track's fade-in start; 0 if there is none.
+        /// </summary>
+        public double MixLength { get; set; }
     }
 
     internal static class MixOverviewBuilder
     {
         /// <summary>
         ///     Builds the overview. <paramref name="previous" /> is only passed while it is still fading out; any of
-        ///     the tracks may be null.
+        ///     the tracks may be null. <paramref name="mixInLength" /> is the length of the saved extended mix from the
+        ///     previous track into the current one, or 0.
         /// </summary>
-        public static MixOverview Build(Track previous, Track current, Track next, SavedFadeMoves saved)
+        public static MixOverview Build(Track previous, Track current, Track next, SavedFadeMoves saved,
+            double mixInLength)
         {
             var overview = new MixOverview();
             if (current == null) return overview;
 
-            overview.Current = BuildTrack(current, false, false, true);
+            var mixOutLength = next != null ? saved?.MixLength ?? 0 : 0;
+            overview.Current = BuildTrack(current, false, false, true, mixInLength, mixOutLength);
 
             if (previous != null)
             {
                 // its fade-out started when the current track's fade-in did
-                overview.Previous = BuildTrack(previous, true, false, true);
+                overview.Previous = BuildTrack(previous, true, false, true, 0, mixInLength);
                 overview.Previous.Offset = -overview.Previous.FadeOutHeardStart;
             }
 
             if (next != null)
             {
                 // the next track's position only means something once it has started (its pre-fade-in)
-                // its intro is shown too, so its fade-in can be moved into it
-                overview.Next = BuildTrack(next, false, true, AudioStreamHelper.IsPlayingInMixer(next));
+                // its intro is shown too, so its fade-in can be moved into it; it stops at the end of its own
+                // fade-out, as what plays on past that is clutter this far ahead
+                overview.Next = BuildTrack(next, false, true, AudioStreamHelper.IsPlayingInMixer(next),
+                    mixOutLength, 0, false);
                 overview.Next.Offset = overview.Current.FadeOutHeardStart;
                 AddFadeMoves(overview, current, next, saved ?? new SavedFadeMoves());
             }
@@ -112,12 +122,15 @@ namespace Halloumi.Shuffler.AudioEngine.Mixing
             return !isPlayerPlaying && position < track.FadeOutEnd;
         }
 
-        private static MixOverviewTrack BuildTrack(Track track, bool endOnly, bool includeIntro, bool includePosition)
+        private static MixOverviewTrack BuildTrack(Track track, bool endOnly, bool includeIntro, bool includePosition,
+            double mixInLength, double mixOutLength, bool includeTail = true)
         {
             var result = new MixOverviewTrack
             {
                 Filename = track.Filename,
-                Description = track.Description
+                Description = track.Description,
+                MixInLength = mixInLength,
+                MixOutLength = mixOutLength
             };
 
             // heard time 0 is the start of the fade-in, so the pre-fade-in and intro run at negative times
@@ -152,12 +165,13 @@ namespace Halloumi.Shuffler.AudioEngine.Mixing
 
             result.FadeOutHeardStart = heard;
 
-            var endLoops = Math.Max(1, track.EndLoopCount);
+            var endLoops = GetEndLoopsShown(track, mixOutLength);
             for (var i = 0; i < endLoops; i++)
                 heard += Add(result, Segment(track, MixOverviewSegmentKind.FadeOut, track.FadeOutStart, track.FadeOutEnd, i));
 
             // manual and recorded mixes can play on past the fade-out, so show the rest of the file
-            heard += Add(result, Segment(track, MixOverviewSegmentKind.Tail, track.FadeOutEnd, track.Length, 0));
+            if (includeTail)
+                heard += Add(result, Segment(track, MixOverviewSegmentKind.Tail, track.FadeOutEnd, track.Length, 0));
             result.HeardEnd = heard;
 
             if (endOnly)
@@ -172,17 +186,30 @@ namespace Halloumi.Shuffler.AudioEngine.Mixing
             if (includePosition && track.IsAudioLoaded())
             {
                 result.HasPosition = true;
-                result.Position = GetHeardPosition(track);
+                result.Position = GetHeardPosition(track, endLoops);
             }
 
             return result;
         }
 
         /// <summary>
+        ///     How many times the fade-out section is shown: its end loops, or, when a saved extended mix keeps a
+        ///     looped fade-out going for longer, enough repeats to cover the mix.
+        /// </summary>
+        private static int GetEndLoopsShown(Track track, double mixOutLength)
+        {
+            var endLoops = Math.Max(1, track.EndLoopCount);
+            var sectionLength = track.FadeOutLengthSeconds;
+            if (mixOutLength > 0 && track.IsLoopedAtEnd && sectionLength > 0)
+                endLoops = Math.Max(endLoops, (int)Math.Ceiling(mixOutLength / sectionLength));
+            return endLoops;
+        }
+
+        /// <summary>
         ///     The heard position: the adjusted position (start loops counted, skip section left out) plus the end
         ///     loops already played.
         /// </summary>
-        private static double GetHeardPosition(Track track)
+        private static double GetHeardPosition(Track track, int endLoopsShown)
         {
             var channelPosition = AudioStreamHelper.GetPosition(track);
             var position = TrackTimeline.ToAdjustedPosition(track, channelPosition);
@@ -190,7 +217,7 @@ namespace Halloumi.Shuffler.AudioEngine.Mixing
             if (track.IsLoopedAtEnd && channelPosition >= track.FadeOutStart)
             {
                 // manual mixes can loop forever: stay in the last repeat shown
-                var endLoop = Math.Min(track.CurrentEndLoop, track.EndLoopCount - 1);
+                var endLoop = Math.Min(track.CurrentEndLoop, endLoopsShown - 1);
                 position += endLoop * track.FadeOutLength;
             }
 

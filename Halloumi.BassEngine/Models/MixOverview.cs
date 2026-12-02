@@ -135,6 +135,18 @@ namespace Halloumi.Shuffler.AudioEngine.Models
         public double HeardEnd { get; set; }
 
         /// <summary>
+        ///     The length in seconds of the saved extended mix into this track, from the start of its fade-in; 0 if
+        ///     there is none. When set, this span is shaded as the fade-in instead of the fade-in section.
+        /// </summary>
+        public double MixInLength { get; set; }
+
+        /// <summary>
+        ///     The length in seconds of the saved extended mix out of this track, from the start of its fade-out; 0 if
+        ///     there is none. When set, this span is shaded as the fade-out instead of the fade-out section.
+        /// </summary>
+        public double MixOutLength { get; set; }
+
+        /// <summary>
         ///     True when the track is playing (or paused part-way) and <see cref="Position" /> is meaningful.
         /// </summary>
         public bool HasPosition { get; set; }
