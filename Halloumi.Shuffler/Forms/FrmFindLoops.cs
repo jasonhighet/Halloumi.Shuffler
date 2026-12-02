@@ -28,7 +28,7 @@ namespace Halloumi.Shuffler.Forms
     ///         Big buttons and lists, no double-clicks or drags (docs/ui.md, "Designing for the user").
     ///     </para>
     /// </summary>
-    public sealed class FrmFindLoops : BaseForm
+    public sealed partial class FrmFindLoops : BaseForm
     {
         /// <summary>Bars rendered ahead of the playhead at a time.</summary>
         private const int RenderBars = 16;
@@ -96,7 +96,7 @@ namespace Halloumi.Shuffler.Forms
 
             Text = "Find Loops";
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(1100, 700);
+            ClientSize = new Size(1120, 860);
             MinimumSize = new Size(800, 500);
             ShowInTaskbar = false;
             KeyPreview = false;
@@ -223,6 +223,7 @@ namespace Halloumi.Shuffler.Forms
             bottom.Controls.Add(row3);
 
             Controls.Add(_lstLoops);
+            Controls.Add(BuildSlots());
             Controls.Add(bottom);
             Controls.Add(top);
         }
@@ -303,6 +304,7 @@ namespace Halloumi.Shuffler.Forms
                 _loading = false;
             }
 
+            RefreshSlots();
             Search();
         }
 
@@ -476,9 +478,15 @@ namespace Halloumi.Shuffler.Forms
                 _lblStatus.Text = "Choose a loop in the list first.";
                 return;
             }
+            StartLoop(SourceFor(sample));
+        }
+
+        /// <summary>Starts playback from the cursor if needed, and brings a loop in on the next bar.</summary>
+        private void StartLoop(LoopSource source)
+        {
             if (_trackWave.GetLoopTempoMap() == null) return;
 
-            _source = SourceFor(sample);
+            _source = source;
             _loopOn = true;
             _fadeInMode = false;
             _rendered = null;
@@ -512,7 +520,7 @@ namespace Halloumi.Shuffler.Forms
             if (map == null) return;
 
             // the fade-in is set on the beat: its nearest bar
-            var bar = (int) Math.Round(map.BeatAt(fadeIn) / TempoMap.BeatsPerBar);
+            var bar = map.BarAtBeat(Math.Round(map.BeatAt(fadeIn)));
 
             _source = SourceFor(sample);
             _loopOn = true;
@@ -561,7 +569,7 @@ namespace Halloumi.Shuffler.Forms
         {
             var map = _trackWave.GetLoopTempoMap();
             if (map == null) return 0;
-            return (int) Math.Floor(map.BeatAt(_trackWave.PlayheadSeconds + LeadSeconds) / TempoMap.BeatsPerBar) + 1;
+            return map.BarAtBeat(map.BeatAt(_trackWave.PlayheadSeconds + LeadSeconds)) + 1;
         }
 
         /// <summary>Keeps bars rendered ahead of the playhead, and starts again after a jump.</summary>
@@ -571,7 +579,7 @@ namespace Halloumi.Shuffler.Forms
 
             var map = _trackWave.GetLoopTempoMap();
             if (map == null) return;
-            var bar = (int) Math.Floor(map.BeatAt(_trackWave.PlayheadSeconds) / TempoMap.BeatsPerBar);
+            var bar = map.BarAtBeat(map.BeatAt(_trackWave.PlayheadSeconds));
 
             if (_rendered == null || bar < _renderedFromBar - 1 || bar >= _renderedToBar)
                 Render(NextBar(), false); // a jump (or the start): in again at the next bar

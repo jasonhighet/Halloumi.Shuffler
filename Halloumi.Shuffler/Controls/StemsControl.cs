@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using ComponentFactory.Krypton.Toolkit;
+using Halloumi.Shuffler.AudioEngine.Loops;
 using Halloumi.Shuffler.AudioEngine.Stems;
 
 namespace Halloumi.Shuffler.Controls
@@ -24,8 +25,14 @@ namespace Halloumi.Shuffler.Controls
     ///         <item><b>Feedback</b> slider: how long the echoes hang around, across the delay plug-in's whole
     ///             feedback knob. Greyed out for a plug-in whose feedback Shuffler doesn't know.</item>
     ///     </list>
-    ///     It polls <see cref="ShufflerApplication.GetStemPlayback" /> four times a second, because whether the
-    ///     buttons work depends on where the track is (not in the fade-out).
+    ///     After the track's channels come its loop channels (docs/loop-stems.md, "Playing them live"): a row for
+    ///     each loop slot the current track has rendered (Perc 1, Perc 2, Extra 1, Extra 2), shown only when it has
+    ///     some. Each starts out: click to bring it in. Push (Perc) or Throw (Extra), and Reverb, as for the stems.
+    ///     The panel grows by a row for each.
+    ///     <para>
+    ///     It polls <see cref="ShufflerApplication.GetStemPlayback" /> and <see cref="ShufflerApplication.GetLoopPlayback" />
+    ///     four times a second, because whether the buttons work depends on where the track is (not in the fade-out).
+    ///     </para>
     /// </summary>
     public partial class StemsControl : UserControl
     {
@@ -36,6 +43,12 @@ namespace Halloumi.Shuffler.Controls
         /// <summary>The send held down with the mouse, if any.</summary>
         private StemType? _held;
 
+        // the loop rows, under the channel rows
+        private const int RowHeight = 38;
+        private readonly List<LoopRow> _loopRows = new List<LoopRow>();
+        private LoopSlotType? _heldLoop;
+        private int _loopRowsShown;
+
         private Slider _feedback;
         private int _feedbackShown = -1;
 
@@ -43,6 +56,7 @@ namespace Halloumi.Shuffler.Controls
         {
             InitializeComponent();
             for (var i = 0; i < DubChannel.Split.Count; i++) _rows.Add(CreateRow(i));
+            for (var i = 0; i < LoopSlots.AllTypes.Count; i++) _loopRows.Add(CreateLoopRow(DubChannel.Split.Count + i));
             CreateFeedbackRow();
             _timer.Tick += (sender, e) => Bind();
         }
@@ -262,6 +276,7 @@ namespace Halloumi.Shuffler.Controls
                 else
                     status = state.Status;
 
+                status = BindLoops(status);
                 if (lblStatus.Text != status) lblStatus.Text = status;
 
                 BindFeedback();
@@ -368,6 +383,141 @@ namespace Halloumi.Shuffler.Controls
             row.ReverbShown = level;
             Application.SetStemReverbLevel(row.Channel.Value, level / 100f);
         }
+
+        // ---------- the loop rows (docs/loop-stems.md, "Playing them live") ----------
+
+        private sealed class LoopRow
+        {
+            public LoopSlotType? Slot;
+            public KryptonCheckButton Toggle;
+            public KryptonCheckButton Send;
+            public KryptonLabel ReverbLabel;
+            public Slider Reverb;
+            public int ReverbShown = -1;
+        }
+
+        private LoopRow CreateLoopRow(int index)
+        {
+            var row = new LoopRow
+            {
+                Toggle = new KryptonCheckButton { Dock = DockStyle.Fill, Margin = new Padding(4, 2, 4, 2), Enabled = false },
+                Send = new KryptonCheckButton { Dock = DockStyle.Fill, Margin = new Padding(4, 2, 4, 2), Enabled = false },
+                ReverbLabel = new KryptonLabel
+                {
+                    AutoSize = true,
+                    Anchor = AnchorStyles.Left,
+                    LabelStyle = ComponentFactory.Krypton.Toolkit.LabelStyle.NormalControl,
+                    Margin = new Padding(8, 0, 4, 0),
+                    Values = { Text = "Reverb" }
+                },
+                Reverb = CreateSlider()
+            };
+
+            row.Toggle.Click += (sender, e) => LoopToggleClicked(row);
+            row.Send.MouseDown += (sender, e) => LoopSendPressed(row, e);
+            row.Send.MouseUp += (sender, e) => LoopSendReleased(e);
+            row.Reverb.Scrolled += (sender, e) => LoopReverbMoved(row);
+            row.Reverb.Slid += (sender, e) =>
+            {
+                LoopReverbMoved(row);
+                Application?.SaveStemReverbLevels();
+            };
+
+            tblChannels.RowCount = Math.Max(tblChannels.RowCount, index + 1);
+            while (tblChannels.RowStyles.Count <= index) tblChannels.RowStyles.Add(new RowStyle(SizeType.Absolute, 0F));
+            tblChannels.Controls.Add(row.Toggle, 0, index);
+            tblChannels.Controls.Add(row.Send, 1, index);
+            tblChannels.Controls.Add(row.ReverbLabel, 2, index);
+            tblChannels.Controls.Add(row.Reverb, 3, index);
+            foreach (var control in new Control[] { row.Toggle, row.Send, row.ReverbLabel, row.Reverb }) control.Visible = false;
+            return row;
+        }
+
+        /// <summary>Shows a row for each of the current track's loops; returns the status line with theirs added.</summary>
+        private string BindLoops(string status)
+        {
+            var state = Application.GetLoopPlayback();
+            var anySending = state.Channels.Any(x => x.Sending);
+
+            for (var i = 0; i < _loopRows.Count; i++)
+            {
+                var row = _loopRows[i];
+                var channel = i < state.Channels.Count ? state.Channels[i] : null;
+                row.Slot = channel?.Slot;
+                var shown = channel != null;
+                SetVisible(row.Toggle, shown);
+                SetVisible(row.Send, shown);
+                SetVisible(row.ReverbLabel, shown);
+                SetVisible(row.Reverb, shown);
+                if (!shown) continue;
+
+                SetText(row.Toggle, channel.Name);
+                // taking a loop out always works; bringing it in needs the track before its fade-out
+                SetIfChanged(row.Toggle, !channel.Sending && (state.CanSwitch || channel.On), channel.On);
+                SetText(row.Send, SendText(channel.SendKind));
+                SetIfChanged(row.Send, channel.Sending || (state.CanSwitch && !anySending), channel.Sending);
+
+                if (!row.Reverb.Enabled) row.Reverb.Enabled = true;
+                var level = (int)Math.Round(channel.ReverbLevel * 100);
+                if (row.ReverbShown != level)
+                {
+                    row.ReverbShown = level;
+                    row.Reverb.Value = level;
+                }
+            }
+
+            ShowLoopRows(state.Channels.Count);
+
+            if (string.IsNullOrEmpty(state.Status)) return status;
+            if (state.Channels.Any(x => x.Sending))
+                return "Sending " + string.Join(" and ", state.Channels.Where(x => x.Sending).Select(x => x.Name)) + " to the delay.";
+            return (status ?? "").TrimEnd() + "  " + state.Status;
+        }
+
+        /// <summary>Opens up rows for the loops shown (the panel grows by a row for each).</summary>
+        private void ShowLoopRows(int count)
+        {
+            if (count == _loopRowsShown) return;
+            var change = (count - _loopRowsShown) * RowHeight;
+            for (var i = 0; i < _loopRows.Count; i++)
+                tblChannels.RowStyles[DubChannel.Split.Count + i].Height = i < count ? RowHeight : 0;
+            tblChannels.Height += change;
+            Height += change;
+            _loopRowsShown = count;
+        }
+
+        private void LoopToggleClicked(LoopRow row)
+        {
+            if (_binding || Application == null || row.Slot == null) return;
+            var channel = Application.GetLoopPlayback().Channels.FirstOrDefault(x => x.Slot == row.Slot);
+            if (channel != null) Application.SetLoopChannelOn(channel.Slot, !channel.On);
+            Bind();
+        }
+
+        private void LoopSendPressed(LoopRow row, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || Application == null || row.Slot == null || _heldLoop != null) return;
+            if (Application.StartLoopSend(row.Slot.Value)) _heldLoop = row.Slot;
+            Bind();
+        }
+
+        private void LoopSendReleased(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || _heldLoop == null) return;
+            var slot = _heldLoop.Value;
+            _heldLoop = null;
+            Application?.EndLoopSend(slot);
+            Bind();
+        }
+
+        private void LoopReverbMoved(LoopRow row)
+        {
+            if (_binding || Application == null || row.Slot == null) return;
+            var level = row.Reverb.ScrollValue;
+            row.ReverbShown = level;
+            Application.SetLoopReverbLevel(row.Slot.Value, level / 100f);
+        }
+
 
         private void BindDelay()
         {

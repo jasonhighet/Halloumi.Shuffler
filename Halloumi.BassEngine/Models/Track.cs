@@ -71,6 +71,12 @@ namespace Halloumi.Shuffler.AudioEngine.Models
         /// </summary>
         public string StemStatus { get; internal set; } = "";
 
+        /// <summary>The track's rendered loop slots, added to its audio (docs/loop-stems.md); null without any.</summary>
+        internal global::Halloumi.Shuffler.AudioEngine.Loops.LoopSet Loops { get; set; }
+
+        /// <summary>Which loops the track has, or why one can't be played. Set when its audio is loaded.</summary>
+        public string LoopStatus { get; internal set; } = "";
+
         /// <summary>
         ///     Where every beat of the track is, set by hand in Shuffler Details (docs/loop-stems.md, "The tempo
         ///     map"). Null if it hasn't been set. Saved with the extended attributes.

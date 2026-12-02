@@ -578,14 +578,23 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         }
 
         /// <summary>
-        ///     Gets the BPM at the play position: the start BPM during the fade-in, then moving
-        ///     towards the end BPM. Called by the BPM-synced plug-ins, sometimes from a sync handler,
-        ///     so it takes no lock.
+        ///     Gets the BPM at the play position: the beat map's tempo there when the track has one; otherwise
+        ///     the start BPM during the fade-in, then moving towards the end BPM. Called by the BPM-synced
+        ///     plug-ins, sometimes from a sync handler, so it takes no lock.
         /// </summary>
         public decimal GetCurrentBpm()
         {
             var bpm = 100M;
             var track = CurrentTrack;
+
+            // a track with a beat map: its tempo where the track is (docs/loop-stems.md), so delays follow a drift
+            var map = track?.TempoMap;
+            if (map != null && track.IsAudioLoaded())
+            {
+                var mapBpm = map.BpmAt(track.SamplesToSeconds(AudioStreamHelper.GetPosition(track)));
+                if (mapBpm > 20 && mapBpm < 400) return BpmHelper.NormaliseBpm((decimal) mapBpm);
+            }
+
             if (track != null)
             {
                 var trackPosition = GetPositionNoLock();

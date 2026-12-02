@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using Halloumi.Shuffler.AudioEngine.Mixing;
 using Un4seen.Bass;
@@ -85,7 +85,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             var clickFrames = (int) (ClickSeconds * _rate);
             for (var beat = firstBeat; beat <= lastBeat; beat++)
             {
-                var bar = TempoMap.IsBarStart(beat);
+                var bar = map.IsBarLine(beat);
                 var frequency = bar ? BarFrequency : BeatFrequency;
                 var level = bar ? BarLevel : BeatLevel;
                 var clickStart = (long) Math.Round(map.TimeOfBeat(beat) * _rate);

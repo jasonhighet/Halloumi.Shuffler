@@ -109,9 +109,81 @@ namespace Halloumi.Shuffler.AudioEngine.Mixing
             return (int) Math.Round(BeatAt(seconds));
         }
 
+        /// <summary>A whole number of bars of 4 beats (counting from beat 0).</summary>
         public static bool IsBarStart(int beat)
         {
             return ((beat % BeatsPerBar) + BeatsPerBar) % BeatsPerBar == 0;
+        }
+
+        // ---------- bars: every marker starts a bar; a section can end with a short bar ----------
+
+        /// <summary>
+        ///     The bar a beat is in. Bar 0 starts at the first marker; every marker starts a new bar, so a section
+        ///     that isn't a whole number of bars ends with a short bar (a bar of 2 beats in a 10-beat section), and
+        ///     the bars carry on from the next marker. Before the first marker and after the last, bars are 4 beats.
+        /// </summary>
+        public int BarAtBeat(double beat)
+        {
+            var first = _markers[0];
+            if (beat < first.Beat) return (int) Math.Floor((beat - first.Beat) / BeatsPerBar);
+
+            var bar = 0;
+            for (var i = 0; i + 1 < _markers.Count; i++)
+            {
+                var from = _markers[i].Beat;
+                var to = _markers[i + 1].Beat;
+                if (beat < to) return bar + (int) Math.Floor((beat - from) / BeatsPerBar);
+                bar += BarsIn(to - from);
+            }
+
+            var last = _markers[_markers.Count - 1];
+            return bar + (int) Math.Floor((beat - last.Beat) / BeatsPerBar);
+        }
+
+        /// <summary>The beat a bar starts on (the inverse of <see cref="BarAtBeat" />).</summary>
+        public int BeatOfBar(int bar)
+        {
+            var first = _markers[0];
+            if (bar < 0) return first.Beat + bar * BeatsPerBar;
+
+            var start = 0;
+            for (var i = 0; i + 1 < _markers.Count; i++)
+            {
+                var from = _markers[i].Beat;
+                var bars = BarsIn(_markers[i + 1].Beat - from);
+                if (bar < start + bars) return from + (bar - start) * BeatsPerBar;
+                start += bars;
+            }
+
+            return _markers[_markers.Count - 1].Beat + (bar - start) * BeatsPerBar;
+        }
+
+        /// <summary>
+        ///     The bar of the marker that starts the section a bar is in (0 for bars before the first marker): where a
+        ///     loop starts again from its bar 1.
+        /// </summary>
+        public int SectionStartBar(int bar)
+        {
+            var start = 0;
+            foreach (var marker in _markers)
+            {
+                var markerBar = BarAtBeat(marker.Beat);
+                if (markerBar > bar) break;
+                start = markerBar;
+            }
+            return start;
+        }
+
+        /// <summary>A bar starts on this beat (counting bars from the marker before it).</summary>
+        public bool IsBarLine(int beat)
+        {
+            return BeatOfBar(BarAtBeat(beat)) == beat;
+        }
+
+        /// <summary>Bars in a section of so many beats: a short bar counts as a bar.</summary>
+        private static int BarsIn(int beats)
+        {
+            return Math.Max(1, (beats + BeatsPerBar - 1) / BeatsPerBar);
         }
 
         /// <summary>The marker on a beat, or null.</summary>
@@ -162,15 +234,16 @@ namespace Halloumi.Shuffler.AudioEngine.Mixing
 
         /// <summary>
         ///     Adds a bar marker: the first beat of a bar is at this position (docs/loop-stems.md, "Editing it").
-        ///     Nothing already marked moves. The bars from the markers either side are counted at the tempo of the
-        ///     section it lands in (or, outside the markers, of the nearest section), so the markers after it are
-        ///     renumbered if the new count differs. Refused (false) if it's within half a bar of a marker.
+        ///     Nothing already marked moves. The bars from the markers either side are counted at
+        ///     <paramref name="referenceBarSeconds" /> (the track's tempo from its fades) when given, otherwise at the
+        ///     tempo of the section it lands in; the markers after it are renumbered if the count changes. Refused
+        ///     (false) if it's within half a bar of a marker.
         /// </summary>
-        public bool AddBarMarker(double seconds)
+        public bool AddBarMarker(double seconds, double referenceBarSeconds = 0)
         {
             if (_markers.Any(x => Math.Abs(x.Seconds - seconds) < 1e-6)) return false;
 
-            var barSeconds = BeatsPerBar * SectionAtTime(seconds).Item2;
+            var barSeconds = referenceBarSeconds > 0 ? referenceBarSeconds : BeatsPerBar * SectionAtTime(seconds).Item2;
             var first = _markers[0];
             var last = _markers[_markers.Count - 1];
 
@@ -252,6 +325,63 @@ namespace Halloumi.Shuffler.AudioEngine.Mixing
                 _markers[i] = new BeatMarker(_markers[i].Beat + bars * BeatsPerBar, _markers[i].Seconds);
             _bpm = AverageBpm;
             return true;
+        }
+
+        /// <summary>
+        ///     Sets the beats between marker index and index + 1 (for a section with a short bar: 10 beats is 2 bars
+        ///     and a bar of 2). The markers after it are renumbered; none moves. Refused over 300 BPM.
+        /// </summary>
+        public bool SetSectionBeats(int index, int beats)
+        {
+            if (index < 0 || index + 1 >= _markers.Count || beats < 1) return false;
+
+            var from = _markers[index];
+            var to = _markers[index + 1];
+            if ((to.Seconds - from.Seconds) / beats < MinBeatSeconds) return false;
+
+            var shift = from.Beat + beats - to.Beat;
+            for (var i = index + 1; i < _markers.Count; i++)
+                _markers[i] = new BeatMarker(_markers[i].Beat + shift, _markers[i].Seconds);
+            _bpm = AverageBpm;
+            return true;
+        }
+
+        /// <summary>The beats from marker index to index + 1.</summary>
+        public int SectionBeats(int index)
+        {
+            return _markers[index + 1].Beat - _markers[index].Beat;
+        }
+
+        /// <summary>
+        ///     Counts the bars between every pair of markers again at a bar length (the track's tempo from its fades):
+        ///     each section gets the nearest whole number of bars, at least one. A section set to a short bar (not a
+        ///     whole number of bars) keeps its beats. No marker moves.
+        /// </summary>
+        public void RecountBars(double referenceBarSeconds)
+        {
+            if (referenceBarSeconds <= 0 || _markers.Count < 2) return;
+
+            var beat = _markers[0].Beat;
+            var previousOldBeat = _markers[0].Beat;
+            for (var i = 1; i < _markers.Count; i++)
+            {
+                var gap = _markers[i].Seconds - _markers[i - 1].Seconds;
+                var oldBeats = _markers[i].Beat - previousOldBeat;
+                previousOldBeat = _markers[i].Beat;
+                if (oldBeats % BeatsPerBar != 0)
+                {
+                    beat += oldBeats; // a short bar, set by hand
+                    _markers[i] = new BeatMarker(beat, _markers[i].Seconds);
+                    continue;
+                }
+
+                var bars = Math.Max(1, (int) Math.Round(gap / referenceBarSeconds));
+                while (bars > 1 && gap / (bars * BeatsPerBar) < MinBeatSeconds) bars--;
+                beat += bars * BeatsPerBar;
+                _markers[i] = new BeatMarker(beat, _markers[i].Seconds);
+            }
+            Renumber();
+            _bpm = AverageBpm;
         }
 
         /// <summary>The first marker is beat 0: the first beat of bar 1.</summary>

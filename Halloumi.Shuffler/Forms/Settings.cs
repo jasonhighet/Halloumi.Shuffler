@@ -63,6 +63,7 @@ namespace Halloumi.Shuffler.Forms
             DubReverbVocals = 0;
             DubReverbDrums = 0;
             DubReverbOther = 0;
+            DubReverbLoops = "";
             DubDelayFeedback = -1;
             DubReverbGain = 0;
             SamplerOutput = SoundOutput.Speakers;
@@ -208,6 +209,9 @@ namespace Halloumi.Shuffler.Forms
 
         /// <summary>The other stem's reverb send level, 0 to 100.</summary>
         public int DubReverbOther { get; set; }
+
+        /// <summary>The loop channels' reverb send levels, as "Perc1=20;Extra1=35" (percent; docs/loop-stems.md).</summary>
+        public string DubReverbLoops { get; set; }
 
         /// <summary>The dub delay's feedback, 0 to 100 across its plug-in's feedback knob; -1: the plug-in's own setting.</summary>
         public int DubDelayFeedback { get; set; }

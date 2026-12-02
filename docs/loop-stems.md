@@ -4,15 +4,15 @@ Extra layers for dub mode: a loop from the sample library (a percussion loop, a 
 
 The music isn't all on a grid. Hip hop, dub, reggae and funk drift, so a loop played at a constant tempo would drift with it. Each track gets a **tempo map** that follows its tempo, and each loop is rendered onto that map bar by bar, so it is in time everywhere, not just at the start.
 
-Steps 1–3 are built: the tempo map, rendering, and the loop browser with auditioning. Steps 4–5 are designed.
+All five steps are built: the tempo map, rendering, the loop browser with auditioning, loop slots, and playing them live from the dub area.
 
 | Step | What it adds | Status |
 |---|---|---|
 | 1 | Tempo map: bar markers set from the right-click menu in Shuffler Details, the grid drawn over the waveform, bar counts per section, a click track | Built (first map: Blackbird, 2026-12-01) |
 | 2 | Rendering: a loop stretched (and transposed) onto the tempo map, bar by bar | Built 2026-12-01 (tested headless) |
 | 3 | The loop browser: its own window, searching CastingCouch's sample library by key (or atonal), genre and tempo, auditioning over the track | Built 2026-12-01 (search tested headless; not yet tried in the app) |
-| 4 | Loop slots on a track: assigned from the browser, rendered full length, saved with the track | Planned |
-| 5 | Playing them live: dub channels on the dub area, throws, pushes, reverb, MIDI | Planned |
+| 4 | Loop slots on a track: assigned from the browser, rendered full length, saved with the track | Built 2026-12-01 (not yet tried in the app) |
+| 5 | Playing them live: dub channels on the dub area, throws, pushes, reverb, MIDI | Built 2026-12-01 (not yet tried in the app) |
 
 Step 1 is useful on its own (snapping, fade suggestions, beat-matching tracks whose tempo drifts), so it came first. Rendering comes next because the browser's audition and the slots both use it.
 
@@ -52,8 +52,10 @@ The first version (2026-11-30) let you drag the grid's beat lines. That was hard
 
 1. **The starting map** comes from the **fade sections**, which are set on the beat but not always on the one. There's a bar marker at the start of the fade-in. Each other fade edge gets one only if it comes out a whole number of bars from there: the fades' lengths give their beat counts, and the beats between the fade-in and the fade-out are counted at the average of the two fades' tempos, then checked against the beat detected in between (up to two beats either way). On Blackbird the fade-out comes out at 142 beats, not a whole number of bars, so it gets no marker. Without a fade-in, the map starts from the detected beat at the middle of the track. The suggestion isn't kept unless it's edited: the view details say "(suggested from the fades: right-click where a bar starts, Set Bar Marker)".
 2. **Add bar markers:** right-click where a bar starts, **Set Bar Marker**. Like Set Fade-In Start, it goes at the red cursor (which the right-click puts there). It's a menu choice, not a double-click, because a double-click near a marker could move it. A marker is a yellow line with a triangle.
-3. **The bars are counted** from the markers either side, at the tempo of the section the new marker lands in (outside the markers, the nearest section's). A count is only wrong if the tempo drifts by half a bar over the section, so markers can be far apart: 16 bars apart allows about 3% drift. Markers after it are renumbered if the count changes; none of them moves.
-4. **Check the counts:** each section between markers shows "16 bars · 72.40 BPM". If a count is wrong, right-click in the section, **One More Bar Here** / **One Fewer Bar Here**. The markers after it are renumbered; nothing moves.
+3. **The bars are counted** from the markers either side, at **the fades' tempo** (the average of the fade-in's and fade-out's BPMs, which are reliable), or without fades at the tempo of the section the new marker lands in. Until 2026-12-01 it was always the local section's tempo, and on Blackbird that went wrong: the fade-in starts on beat 3, so the section from its end to the next marker was 2.48 bars, rounded to 2 (58.8 BPM), and every marker after it was counted from that, so markers 4 bars apart came out as 3 bars at 54.8 BPM, and loops played a quarter too slow from there on. A count is only wrong if the tempo drifts by half a bar over the section, so markers can be far apart: 16 bars apart allows about 3% drift. Markers after it are renumbered if the count changes; none of them moves.
+4. **Check the counts:** each section between markers shows "16 bars · 72.40 BPM". A section that isn't within 0.2 of a whole number of bars at the fades' tempo is flagged in orange, "⚠ 2.48 bars at 72.9 BPM": one of its markers isn't on the first beat of a bar, so move or remove it. If a count is wrong, right-click in the section, **One More Bar Here** / **One Fewer Bar Here**. **Recount Bars** (right-click) counts every section again at the fades' tempo, for a map made with the old counting.
+
+   **Short bars** (rare): occasionally a section really isn't a whole number of bars. Blackbird has a quick fade-in loop, then 2½ bars to the next one. Right-click in the section, **Fit to Beats Here**: it's counted in beats at the fades' tempo instead (10 beats: 2 bars and a bar of 2), and the menu says what it will be first. **One More Beat Here** / **One Fewer Beat Here** set it by hand. Every marker starts a bar, so the bars carry on from the next marker as normal (`TempoMap.BarAtBeat` / `BeatOfBar` / `IsBarLine`). In a short bar a loop plays the start of its bar at the normal speed (not the whole bar squeezed in), then starts again from its bar 1 on the marker; the click track's high click follows the bar lines. Recount Bars leaves short bars alone. Nothing makes a short bar unless asked: an odd section stays flagged until you choose. The markers after a change are renumbered; nothing moves. After changing the map, loop slots say **out of date**: Re-render them in Find Loops.
 5. **Drag a marker** to move it. Its bar counts stay the same. A drag past a neighbouring marker is ignored.
 6. **The grid:** a faint line per beat, a heavier one per bar, a pink one on bar 1 (the first marker), with bar numbers along the top. Zoomed out, only bars or every 4 bars are drawn.
 
@@ -87,6 +89,8 @@ BeatMarkersBpm=79.5030;                                       (tempo when there'
 
 A track with a tempo map has the **map's average tempo as its BPM** in the library: the BPM column, and playlist generation (`ShufflerHelper`, when the library loads the track's attributes). It's normalised into Shuffler's 68–136 range like every other BPM.
 
+**The delays follow it.** The BPM-synced delays (the dub delay for stem and loop throws and pushes, the track FX send, the sampler) take the tempo when a send starts from `Playback.GetCurrentBpm`. For a track with a saved beat map that's the map's tempo at the play position (normalised to 68–136 like every BPM), so echoes stay on the beat through a drift. Without a map it's as before: the fade-in's BPM during the fade-in, then a straight line to the fade-out's BPM across the track. (2026-12-01.)
+
 **Beat-matching doesn't change.** It keeps using each fade's own BPM (`StartBpm` / `EndBpm`, from the fade lengths), because those are the tempos at the two ends of a mix, and on a drifting track they differ from the average.
 
 ## Rendering (step 2)
@@ -97,7 +101,7 @@ A track with a tempo map has the **map's average tempo as its BPM** in the libra
 
 **For each bar of the track**, from the map:
 
-1. take the matching bar of the loop (bar *k* mod Bars, counted from the loop's start bar);
+1. take the matching bar of the loop, counting from the bar marker that starts the section: **a loop starts again from its bar 1 on every bar marker** (`TempoMap.SectionStartBar`), so its phrase lines up with the track's after a 7-bar phrase or a short bar. A 4-bar loop over a 7-bar section plays its bars 1, 2, 3, 4, 1, 2, 3, then starts again on the next marker. (Until 2026-12-01 it counted on through the markers; renders from before then say out of date, because the map fingerprint now includes the renderer's version.)
 2. time-stretch it to the bar's length in the track, and transpose it, in one pass of BASS_FX's tempo processing (tempo and pitch change separately: the stretch doesn't change the pitch);
 3. write it at the bar's start. Each bar is stretched with a little of the loop before and after it, so the stretcher has run in, and the join to the bar before is a 5 ms crossfade that ends exactly on the bar line. A hit on the one isn't touched.
 
@@ -189,13 +193,19 @@ Code: `Halloumi.Shuffler.Engine/LoopSamples/LoopSampleIndex.cs` (the search, rea
 
 Tested headless 2026-12-01 against the real library: genres; Reggae atonal near 72.3 BPM (Blackbird) finds 1,677 loops, D min + D finds 1,746, in about 110 ms; text search (FTS5) and half / double time work; track keys parse (Dm, Eb, Bbm, Gbm).
 
-### Using a loop (step 4, not built yet)
+### Using a loop
 
-A **slots strip** in the window shows the track's four slots: the loop each holds, its bars, transpose and level, with **Remove** and **Re-render**. Select a loop and click **Use for Perc 1** (Perc 2, Extra 1, Extra 2), big buttons, or right-click it, **Use for Perc 1**. Not drag and drop. That fills the slot and renders it (step 4).
+A **slots strip** under the list shows the track's four slots, a box each: the loop it holds, its bars, transpose and state (ready, rendering, not rendered, or out of date), with big buttons:
+
+- **Use Selected:** the loop selected in the list goes into the slot (asking first if it replaces another) and is rendered over the whole track. Or right-click the loop in the list, **Use for Perc 1** (Perc 2, Extra 1, Extra 2). Not drag and drop.
+- **Listen:** auditions the slot's loop as it's set, on the next bar (as Loop In).
+- **Remove:** empties the slot (asking first) and deletes its render.
+- **Re-render:** after the beat map changes, when the slot says out of date.
+- **−1 st / +1 st** (Extra slots): moves it a semitone, and re-renders. Perc slots are atonal, so they have none.
 
 ## Loop slots (step 4)
 
-Per track, per slot, saved with the track's extended attributes (`LoopPerc1 = ...` and so on, using `,` and `:` inside, like the tempo map):
+Per track, per slot, saved with the track's extended attributes (`LoopPerc1 = file:<path, URL-escaped>,bars:4,offset:0.0000,start:0,st:-2,level:0.800,map:80bdfd1f,bpm:72.5000`, and `LoopPerc2`, `LoopExtra1`, `LoopExtra2`). The path is URL-escaped so it can't contain the `;` and `=` that separate attributes, or the `,` that separates fields:
 
 | Field | What it is |
 |---|---|
@@ -206,9 +216,12 @@ Per track, per slot, saved with the track's extended attributes (`LoopPerc1 = ..
 | Start bar | The track bar its bar 1 lines up with (usually bar 1) |
 | Transpose | The automatic shift plus any manual change, in semitones |
 | Level | Its level against the track |
-| Rendered | The tempo map it was rendered against (its saved text), so a stale render is noticed |
+| Rendered | A fingerprint of the tempo map it was rendered against (FNV-1a of the map's saved text), so a stale render is noticed |
 
-- **Saved straight away** when a loop is used, removed or changed, not with Shuffler Details' OK, because the render file is written then anyway.
+- **Saved straight away** when a loop is used, removed or changed (after its render succeeds), not with Shuffler Details' OK, because the render file is written then anyway. Shuffler Details' OK rebuilds the rest of the track's attributes from the track, and carries the four slot keys over (`ExtendedAttributesHelper.SaveExtendedAttributes`), so it doesn't wipe them.
+- The render goes to `<StemsFolder>\<Artist>\<Title> [Loop Perc 1].flac` (the library track's artist and title, as the stems).
+- Level is saved (0.8 to start) but not set anywhere yet: that's on the dub area, step 5.
+- Code: `Halloumi.BassEngine/Loops/LoopSlot.cs` (`LoopSlot`, `LoopSlots`), `ShufflerApplication` (`GetLoopSlots`, `SaveLoopSlot`, `RenderLoopSlot`, `GetLoopSlotRenderProblem`), `Forms/FrmFindLoops.Slots.cs`. Tested headless: a slot saves and reads back exactly, including a path with `:`, `,`, `;` and `=` in it; the map fingerprint is stable and changes when the map does.
 - Each slot has a manual **± semitones** on top of the automatic transpose. Changing it re-renders.
 - When the tempo map changes after a render, the slot shows **out of date** and **Re-render**.
 - **They come back automatically:** whenever the track loads, its rendered loops are found and appear on the dub area.
@@ -222,13 +235,25 @@ Loop channels are kept **separate from the stems**. They have their own type and
 - **`LoopSlot`**: `Perc1`, `Perc2`, `Extra1`, `Extra2`. Perc slots **push** to the dub delay (play on, like Drums); Extra slots **throw** (drop out, the echoes ring on, like Other). All four have a reverb send.
 - **`LoopSet`**: a DSP on the track's file decode stream, alongside `StemSet`'s. It **adds** each loop stem × its level to the block, whatever `StemSet` has made of it. Because both DSPs sit under the reverse and tempo streams, Shuffler's tempo change, fades and the rest apply to the loops too. Same rules as `StemSet`: no locks, controls in single fields, ramps for on/off and sends, re-seek when the position jumps. When every loop channel is dropped out and nothing is sent, it leaves the block alone and doesn't read the files.
 - **Its own sends.** A `StemSend` has one ring, written by one DSP, so `LoopSet` can't share `StemSet`'s. It gets its own pair of `StemSend`s, feeding the **same** dub delay and dub reverb mixers. There are still only two plug-ins, and the loops' echoes mix with the stems' in the same delay.
-- `LoopSet` opens when the track has at least one loop stem of exactly the track's length and sample rate, the same check as stems. A bad loop stem is left out and the panel says why. The others still play.
+- `LoopSet` opens when the track's audio loads (`TrackLoader`, after `StemSet.Attach`), from its saved slots: each slot whose render is there and exactly the track's length and sample rate, the same check as stems. A bad one is left out and the status says why ("Perc 2 isn't rendered", "doesn't match the track (render it again)"); one rendered against an older tempo map plays but says "is out of date". The others still play.
+- **`LoopPlayer`** (`BassPlayer/LoopPlayer.cs`) drives it, as `StemPlayer` does the stems: the current track only, until its fade-out starts (taking a loop out always works); when the current track changes, every other track's loops are taken out and their sends cut. The loops' own sends are `MixingDesk.LoopDelaySend` / `LoopReverbSend`, into the same `DubDelayMixer` and `DubReverbMixer`.
+- **Level:** each loop plays at its slot's saved level (0.8 to start), sends included. There's no control for it yet.
+- **Rendering while loaded:** a loaded copy of the track (a deck, or Shuffler Details' audition) holds its renders open, so the Find Loops window releases them before rendering a slot (`ShufflerApplication.ReleaseLoopRenders`) and they're opened again on every loaded copy when the slot is saved (`BassPlayer.ReloadLoops`). So a loop put on a track that's loaded in a deck is there straight away.
 
 ### The dub area and MIDI
 
 - The loop channels appear on the dub area (the Stems panel) after the track's own channels, only when the track has loop stems. A track with loop stems but no separated stems shows only the loop channels.
 - **They start dropped out (muted) on every track, every time.** Loops are added to a track, not part of it, so you bring them in.
-- MIDI (`BassPlayerMidiMapper`) gets on/off and send controls for the four slots.
+- The rows look and work like the stem rows: the slot's button (lit = in; click to bring it in or take it out, a 50 ms fade), **Push** (Perc) or **Throw** (Extra), lit while held, and a **Reverb** slider. The reverb levels belong to the desk like the stems' and are saved (`DubReverbLoops`, "Perc1=20;Extra1=35"). The panel grows a row for each loop, and the status line adds the loops' ("Loops: Perc 1, Extra 1.").
+- MIDI (`BassPlayerMidiMapper`, mapped in `MidiMapping.json` like the other commands):
+
+| Command | Press | Release |
+|---|---|---|
+| `Perc1Push`, `Perc2Push` | the loop to the dub delay | the send closes; the loop carries on (or stays out) |
+| `Extra1Throw`, `Extra2Throw` | the loop in and to the dub delay | the send closes, the loop drops out |
+| `TogglePerc1`, `TogglePerc2`, `ToggleExtra1`, `ToggleExtra2` | the loop in ⇄ out (50 ms) | nothing |
+
+Code: `Halloumi.BassEngine/Loops/LoopSet.cs`, `LoopPlaybackState.cs`, `BassPlayer/LoopPlayer.cs`, `Controls/StemsControl.cs` (the loop rows). Not yet tried in the app: the DSP follows `StemSet`'s pattern line for line, but needs a real deck to test.
 
 ## Not part of this
 

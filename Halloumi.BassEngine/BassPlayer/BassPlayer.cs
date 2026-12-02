@@ -38,6 +38,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         private readonly BackgroundQueue _background = new BackgroundQueue();
         private readonly Playback _playback;
         private readonly StemPlayer _stems;
+        private readonly LoopPlayer _loops;
         private readonly AudioDiagnostics _diagnostics;
 
         public BassPlayer()
@@ -64,6 +65,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
                 _background);
             _diagnostics = new AudioDiagnostics(_desk, _deck, _loader, _sampler);
             _stems = new StemPlayer(_deck, _loader, _desk, _playback);
+            _loops = new LoopPlayer(_deck, _loader, _desk, _playback, () => _rawLooper.Track);
 
             _sampler.SamplesChanged += (sender, e) => OnTrackSamplesChanged?.Invoke(this, e);
 
@@ -226,6 +228,32 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         /// <summary>Opens a track's stems again after they were created (if its audio is loaded).</summary>
         public void ReloadStems(string filename) => _stems.Reload(filename);
+
+        // ---------- loop channels (LoopPlayer, docs/loop-stems.md "Playing them live") ----------
+
+        public bool CurrentTrackHasLoops => _loops.HasLoops;
+
+        public string CurrentTrackLoopStatus => _loops.Status;
+
+        public bool CanSwitchLoops => _loops.CanSwitch;
+
+        public List<Loops.LoopChannelState> GetLoopChannels() => _loops.GetChannels();
+
+        public bool SetLoopChannelOn(Loops.LoopSlotType slot, bool on) => _loops.SetChannelOn(slot, on);
+
+        public bool StartLoopSend(Loops.LoopSlotType slot) => _loops.StartSend(slot);
+
+        public void EndLoopSend(Loops.LoopSlotType slot) => _loops.EndSend(slot);
+
+        public float GetLoopReverbLevel(Loops.LoopSlotType slot) => _loops.GetReverbLevel(slot);
+
+        public void SetLoopReverbLevel(Loops.LoopSlotType slot, float level) => _loops.SetReverbLevel(slot, level);
+
+        /// <summary>Closes a track's loop renders on every loaded copy, so they can be written again.</summary>
+        public void ReleaseLoops(string artist, string title) => _loops.Release(artist, title);
+
+        /// <summary>Opens a track's loop renders again on every loaded copy (after rendering or removing one).</summary>
+        public void ReloadLoops(string artist, string title) => _loops.Reload(artist, title);
 
         /// <summary>The dub delay's length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
         public decimal DubDelayNotes

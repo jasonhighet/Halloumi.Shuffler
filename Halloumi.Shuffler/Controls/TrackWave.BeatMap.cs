@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using Halloumi.Shuffler.AudioEngine.Mixing;
 using Button = Halloumi.Common.Windows.Controls.Button;
@@ -42,6 +44,15 @@ namespace Halloumi.Shuffler.Controls
         private ToolStripMenuItem _mnuRemoveMarker;
         private ToolStripMenuItem _mnuMoreBars;
         private ToolStripMenuItem _mnuFewerBars;
+        private ToolStripMenuItem _mnuRecount;
+        private ToolStripMenuItem _mnuFitBeats;
+        private ToolStripMenuItem _mnuMoreBeats;
+        private ToolStripMenuItem _mnuFewerBeats;
+
+        /// <summary>A section this far off a whole number of bars (at the fades' tempo) is flagged: a marker isn't on the one.</summary>
+        private const double OffBarTolerance = 0.2;
+
+        private static readonly Color OffBarColor = Color.FromArgb(255, 255, 140, 60);
 
         /// <summary>Find Loops... was clicked: open the loop browser (docs/loop-stems.md, "The loop browser").</summary>
         public event EventHandler FindLoopsRequested;
@@ -102,12 +113,21 @@ namespace Halloumi.Shuffler.Controls
             _mnuMoreBars.Click += (sender, e) => ChangeBarsAtContext(1);
             _mnuFewerBars = new ToolStripMenuItem("One Fewer Bar Here");
             _mnuFewerBars.Click += (sender, e) => ChangeBarsAtContext(-1);
+            _mnuRecount = new ToolStripMenuItem("Recount Bars (at the fades' tempo)");
+            _mnuRecount.Click += (sender, e) => RecountBars();
+            _mnuFitBeats = new ToolStripMenuItem("Fit to Beats Here (allows a short bar)");
+            _mnuFitBeats.Click += (sender, e) => FitBeatsAtContext();
+            _mnuMoreBeats = new ToolStripMenuItem("One More Beat Here");
+            _mnuMoreBeats.Click += (sender, e) => ChangeBeatsAtContext(1);
+            _mnuFewerBeats = new ToolStripMenuItem("One Fewer Beat Here");
+            _mnuFewerBeats.Click += (sender, e) => ChangeBeatsAtContext(-1);
             var clear = new ToolStripMenuItem("Clear Beat Map (start again from the fades)");
             clear.Click += (sender, e) => ClearMap();
 
             _beatMapMenuItems = new ToolStripItem[]
             {
-                _mnuAddMarker, _mnuRemoveMarker, new ToolStripSeparator(), _mnuMoreBars, _mnuFewerBars,
+                _mnuAddMarker, _mnuRemoveMarker, new ToolStripSeparator(), _mnuMoreBars, _mnuFewerBars, _mnuRecount,
+                new ToolStripSeparator(), _mnuFitBeats, _mnuMoreBeats, _mnuFewerBeats,
                 new ToolStripSeparator(), clear, new ToolStripSeparator()
             };
             for (var i = 0; i < _beatMapMenuItems.Length; i++) contextMenuStrip.Items.Insert(i, _beatMapMenuItems[i]);
@@ -127,7 +147,7 @@ namespace Halloumi.Shuffler.Controls
         ///     Makes sure there's a map to show. A track without one gets a suggestion: from its fades (set on the
         ///     beat), otherwise from the detected beat.
         /// </summary>
-        private bool EnsureMap()
+        private bool EnsureMap(bool quiet = false)
         {
             if (BassTrack == null || Mode != TrackWaveMode.Shuffler) return false;
             if (Map != null) return true;
@@ -141,6 +161,7 @@ namespace Halloumi.Shuffler.Controls
 
             if (_beatAnalysis == null)
             {
+                if (quiet) return false;
                 MessageBox.Show(FindForm(), "The beats of this track are still being analysed. Try again in a moment.",
                     "Beat Map", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
@@ -150,6 +171,7 @@ namespace Halloumi.Shuffler.Controls
             var grid = _beatAnalysis.GetGridAt(middle);
             if (grid == null)
             {
+                if (quiet) return false;
                 MessageBox.Show(FindForm(), "Could not find a beat in this track to start the beat map from.",
                     "Beat Map", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
@@ -265,6 +287,12 @@ namespace Halloumi.Shuffler.Controls
             return EnsureMap() ? Map : null;
         }
 
+        /// <summary>As <see cref="GetLoopTempoMap" />, but null without a message when there's no beat yet.</summary>
+        public TempoMap PeekLoopTempoMap()
+        {
+            return EnsureMap(true) ? Map : null;
+        }
+
         /// <summary>Where the playhead is while playing, otherwise the red cursor, in seconds.</summary>
         public double PlayheadSeconds => BassTrack == null ? 0 : ToSeconds(PlayheadOrCursor());
 
@@ -351,22 +379,39 @@ namespace Halloumi.Shuffler.Controls
 
             if (step > 0)
             {
-                var first = (int) Math.Floor(map.BeatAt(viewStart) / step) * step;
+                var first = (int) Math.Floor(map.BeatAt(viewStart)) - 1;
                 var last = (int) Math.Ceiling(map.BeatAt(viewEnd));
                 using (var beatPen = new Pen(MapBeatColor))
                 using (var barPen = new Pen(MapBarColor))
                 using (var barOnePen = new Pen(MapBarOneColor, Scale96(2)))
                 {
-                    for (var beat = first; beat <= last && (last - first) / step < 5000; beat += step)
+                    if (step == 1)
                     {
-                        var x = XAt(ToUnits(map.TimeOfBeat(beat)));
-                        if (x < 0 || x > area.Width) continue;
-                        var pen = beat == 0 ? barOnePen : TempoMap.IsBarStart(beat) ? barPen : beatPen;
-                        g.DrawLine(pen, x, area.Top, x, area.Bottom);
+                        // every beat; the bar lines restart at each marker (a section can end with a short bar)
+                        for (var beat = first; beat <= last && last - first < 5000; beat++)
+                        {
+                            var x = XAt(ToUnits(map.TimeOfBeat(beat)));
+                            if (x < 0 || x > area.Width) continue;
+                            var pen = beat == 0 ? barOnePen : map.IsBarLine(beat) ? barPen : beatPen;
+                            g.DrawLine(pen, x, area.Top, x, area.Bottom);
+                        }
+                    }
+                    else
+                    {
+                        var barStep = step / TempoMap.BeatsPerBar;
+                        var firstBar = (int) Math.Floor(map.BarAtBeat(first) / (double) barStep) * barStep;
+                        for (var bar = firstBar; bar - firstBar < 5000 * barStep; bar += barStep)
+                        {
+                            var beat = map.BeatOfBar(bar);
+                            if (beat > last) break;
+                            var x = XAt(ToUnits(map.TimeOfBeat(beat)));
+                            if (x < 0 || x > area.Width) continue;
+                            g.DrawLine(bar == 0 ? barOnePen : barPen, x, area.Top, x, area.Bottom);
+                        }
                     }
                 }
 
-                DrawBarNumbers(g, area, map, first, last, step);
+                DrawBarNumbers(g, area, map, first, last);
             }
 
             // the bar markers: the bars put in by hand
@@ -391,31 +436,35 @@ namespace Halloumi.Shuffler.Controls
         }
 
         /// <summary>Bar numbers along the top (bar 1 is the first marker), when there's room for them.</summary>
-        private void DrawBarNumbers(Graphics g, Rectangle area, TempoMap map, int first, int last, int step)
+        private void DrawBarNumbers(Graphics g, Rectangle area, TempoMap map, int first, int last)
         {
-            var barStep = Math.Max(TempoMap.BeatsPerBar, step);
-            var pixelsPerStep = (XAt(ToUnits(map.TimeOfBeat(first + barStep))) - XAt(ToUnits(map.TimeOfBeat(first))));
-            while (pixelsPerStep < Scale96(28) && barStep < 4096)
-            {
-                barStep *= 2;
-                pixelsPerStep *= 2;
-            }
+            var firstBar = map.BarAtBeat(first);
+            var barStep = 1;
+            var pixelsPerBar = XAt(ToUnits(map.TimeOfBeat(map.BeatOfBar(firstBar + 1)))) -
+                               XAt(ToUnits(map.TimeOfBeat(map.BeatOfBar(firstBar))));
+            while (pixelsPerBar * barStep < Scale96(28) && barStep < 1024) barStep *= 2;
 
-            var from = (int) Math.Floor(first / (double) barStep) * barStep;
-            for (var beat = from; beat <= last; beat += barStep)
+            for (var bar = (int) Math.Floor(firstBar / (double) barStep) * barStep; ; bar += barStep)
             {
+                var beat = map.BeatOfBar(bar);
+                if (beat > last) break;
                 var x = XAt(ToUnits(map.TimeOfBeat(beat)));
                 if (x < 0 || x > area.Width) continue;
-                var bar = (int) Math.Floor(beat / (double) TempoMap.BeatsPerBar) + 1;
-                if (bar <= 0) bar--; // bars before bar 1 count down: 0 is skipped, as on a score
-                TextRenderer.DrawText(g, bar.ToString(), _smallFont, new Point(x + Scale96(2), area.Top + Scale96(1)),
-                    beat == 0 ? MapBarOneColor : MapBarColor, TextFormatFlags.NoPadding);
+                var number = bar + 1;
+                if (number <= 0) number--; // bars before bar 1 count down: 0 is skipped, as on a score
+                TextRenderer.DrawText(g, number.ToString(), _smallFont, new Point(x + Scale96(2), area.Top + Scale96(1)),
+                    bar == 0 ? MapBarOneColor : MapBarColor, TextFormatFlags.NoPadding);
             }
         }
 
-        /// <summary>"16 bars Â· 72.40 BPM" in the middle of each section between markers, where there's room.</summary>
+        /// <summary>
+        ///     "16 bars · 72.40 BPM" in the middle of each section between markers, where there's room. A section
+        ///     that isn't near a whole number of bars at the fades' tempo is flagged ("⚠ 2.46 bars at 72.9"): one of
+        ///     its markers isn't on the first beat of a bar.
+        /// </summary>
         private void DrawSectionTempos(Graphics g, Rectangle area, TempoMap map)
         {
+            var reference = ReferenceBarSeconds();
             var markers = map.Markers;
             for (var i = 0; i + 1 < markers.Count; i++)
             {
@@ -426,8 +475,19 @@ namespace Halloumi.Shuffler.Controls
                 var bars = map.SectionBars(i);
                 var bpm = (markers[i + 1].Beat - markers[i].Beat) * 60.0 /
                           (markers[i + 1].Seconds - markers[i].Seconds);
-                var text = bars.ToString("0.##") + (Math.Abs(bars - 1) < 0.001 ? " bar Â· " : " bars Â· ") +
+                var text = bars.ToString("0.##") + (Math.Abs(bars - 1) < 0.001 ? " bar · " : " bars · ") +
                            bpm.ToString("0.00") + " BPM";
+                var colour = MapMarkerColor;
+                if (reference > 0)
+                {
+                    var atReference = (markers[i + 1].Seconds - markers[i].Seconds) / reference;
+                    var beatsAtReference = atReference * TempoMap.BeatsPerBar;
+                    if (Math.Abs(beatsAtReference - map.SectionBeats(i)) > OffBarTolerance * TempoMap.BeatsPerBar)
+                    {
+                        text = "⚠ " + atReference.ToString("0.00") + " bars at " + (240 / reference).ToString("0.0") + " BPM";
+                        colour = OffBarColor;
+                    }
+                }
                 var size = TextRenderer.MeasureText(g, text, _smallFont);
                 if (x2 - x1 < size.Width + Scale96(12)) continue;
 
@@ -435,7 +495,7 @@ namespace Halloumi.Shuffler.Controls
                 var box = new Rectangle(x, area.Top + BandHeight + Scale96(2), size.Width, size.Height);
                 using (var brush = new SolidBrush(Color.FromArgb(190, 20, 20, 24)))
                     g.FillRectangle(brush, box);
-                TextRenderer.DrawText(g, text, _smallFont, box, MapMarkerColor,
+                TextRenderer.DrawText(g, text, _smallFont, box, colour,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
         }
@@ -533,7 +593,7 @@ namespace Halloumi.Shuffler.Controls
             var map = Map;
             if (map == null || CurrentPosition < 0) return;
 
-            if (map.AddBarMarker(ToSeconds(CurrentPosition))) MapEdited();
+            if (map.AddBarMarker(ToSeconds(CurrentPosition), ReferenceBarSeconds())) MapEdited();
             else
                 MessageBox.Show(FindForm(), "A bar marker can't go within half a bar of another one.", "Beat Map",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -556,6 +616,24 @@ namespace Halloumi.Shuffler.Controls
             _mnuRemoveMarker.Enabled = onMarker && map.Markers.Count > 1;
             _mnuMoreBars.Enabled = inSection;
             _mnuFewerBars.Enabled = inSection;
+            var reference = ReferenceBarSeconds();
+            _mnuMoreBeats.Enabled = inSection;
+            _mnuFewerBeats.Enabled = inSection;
+            _mnuFitBeats.Enabled = inSection && reference > 0;
+            _mnuFitBeats.Text = "Fit to Beats Here (allows a short bar)";
+            if (inSection && reference > 0)
+            {
+                var index = map.SectionIndexAt(ToSeconds(_contextPosition));
+                var gap = map.Markers[index + 1].Seconds - map.Markers[index].Seconds;
+                var beats = Math.Max(1, (int) Math.Round(gap / (reference / TempoMap.BeatsPerBar)));
+                _mnuFitBeats.Text = "Fit to Beats Here (" + beats + " beats: " +
+                                    (beats / TempoMap.BeatsPerBar) + " bar" + (beats / TempoMap.BeatsPerBar == 1 ? "" : "s") +
+                                    (beats % TempoMap.BeatsPerBar != 0 ? " and a bar of " + beats % TempoMap.BeatsPerBar : "") + ")";
+            }
+            _mnuRecount.Enabled = map != null && map.Markers.Count > 1 && reference > 0;
+            _mnuRecount.Text = reference > 0
+                ? "Recount Bars (at the fades' tempo, " + (240 / reference).ToString("0.0") + " BPM)"
+                : "Recount Bars (needs the fade sections)";
         }
 
         private void RemoveMarkerAtContext()
@@ -565,6 +643,56 @@ namespace Halloumi.Shuffler.Controls
 
             var beat = HitTestBeat(XAt(_contextPosition));
             if (beat != NoBeat && map.RemoveMarker(beat)) MapEdited();
+        }
+
+        /// <summary>
+        ///     A bar's length from the fades' tempo (the average of the fade-in's and fade-out's), which is reliable:
+        ///     bars between markers are counted at it, so one wrong section can't throw out the rest. 0 without fades.
+        /// </summary>
+        private double ReferenceBarSeconds()
+        {
+            var bpms = new List<double>();
+            foreach (var section in new[] { WaveSection.FadeIn, WaveSection.FadeOut })
+            {
+                long start, end;
+                if (!GetSection(section, out start, out end)) continue;
+                double bpm;
+                if (SectionBeat(start, end, out bpm) > 0 && bpm > 0) bpms.Add(bpm);
+            }
+            return bpms.Count == 0 ? 0 : 240.0 / bpms.Average();
+        }
+
+        private void RecountBars()
+        {
+            var map = Map;
+            var reference = ReferenceBarSeconds();
+            if (map == null || reference <= 0) return;
+            map.RecountBars(reference);
+            MapEdited();
+        }
+
+        /// <summary>Counts the section in beats at the fades' tempo: a section of 2½ bars gets a short last bar.</summary>
+        private void FitBeatsAtContext()
+        {
+            var map = Map;
+            var reference = ReferenceBarSeconds();
+            if (map == null || _contextPosition < 0 || reference <= 0) return;
+
+            var index = map.SectionIndexAt(ToSeconds(_contextPosition));
+            if (index < 0) return;
+            var gap = map.Markers[index + 1].Seconds - map.Markers[index].Seconds;
+            var beats = Math.Max(1, (int) Math.Round(gap / (reference / TempoMap.BeatsPerBar)));
+            if (map.SetSectionBeats(index, beats)) MapEdited();
+        }
+
+        private void ChangeBeatsAtContext(int beats)
+        {
+            var map = Map;
+            if (map == null || _contextPosition < 0) return;
+
+            var index = map.SectionIndexAt(ToSeconds(_contextPosition));
+            if (index < 0) return;
+            if (map.SetSectionBeats(index, map.SectionBeats(index) + beats)) MapEdited();
         }
 
         private void ChangeBarsAtContext(int bars)
@@ -594,7 +722,7 @@ namespace Halloumi.Shuffler.Controls
             UpdateViewText();
         }
 
-        /// <summary>"Beat map: bar 12 beat 3 Â· 87.40 BPM here Â· 6 bar markers" for the view details.</summary>
+        /// <summary>"Beat map: bar 12 beat 3 · 87.40 BPM here · 6 bar markers" for the view details.</summary>
         private string BeatMapText()
         {
             var map = Map;
@@ -602,12 +730,13 @@ namespace Halloumi.Shuffler.Controls
 
             var seconds = ToSeconds(CurrentPosition);
             var beat = map.NearestBeat(seconds);
-            var bar = (int) Math.Floor(beat / (double) TempoMap.BeatsPerBar) + 1;
+            var barIndex = map.BarAtBeat(beat);
+            var beatInBar = beat - map.BeatOfBar(barIndex) + 1;
+            var bar = barIndex + 1;
             if (bar <= 0) bar--;
-            var beatInBar = ((beat % TempoMap.BeatsPerBar) + TempoMap.BeatsPerBar) % TempoMap.BeatsPerBar + 1;
             var saved = BassTrack != null && BassTrack.TempoMap != null;
 
-            return $"   Beat map: bar {bar} beat {beatInBar} Â· {map.BpmAt(seconds):0.00} BPM here Â· " +
+            return $"   Beat map: bar {bar} beat {beatInBar} · {map.BpmAt(seconds):0.00} BPM here · " +
                    $"{map.Markers.Count} bar marker{(map.Markers.Count == 1 ? "" : "s")}" +
                    (saved ? "" : " (suggested from the fades: right-click where a bar starts, Set Bar Marker)");
         }

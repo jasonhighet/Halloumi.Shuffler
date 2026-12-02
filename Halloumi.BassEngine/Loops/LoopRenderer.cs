@@ -125,13 +125,13 @@ namespace Halloumi.Shuffler.AudioEngine.Loops
         /// <summary>The frame of the track a bar starts at (bar 0 is the tempo map's bar 1).</summary>
         public long BarStartFrame(int bar)
         {
-            return (long) Math.Round(_map.TimeOfBeat(bar * TempoMap.BeatsPerBar) * _rate);
+            return (long) Math.Round(_map.TimeOfBeat(_map.BeatOfBar(bar)) * _rate);
         }
 
         /// <summary>The bar a frame of the track is in.</summary>
         public int BarAt(long frame)
         {
-            return (int) Math.Floor(_map.BeatAt(frame / (double) _rate) / TempoMap.BeatsPerBar);
+            return _map.BarAtBeat(_map.BeatAt(frame / (double) _rate));
         }
 
         /// <summary>Renders some whole bars of the track (for auditioning): from a bar, for a number of bars.</summary>
@@ -324,13 +324,20 @@ namespace Halloumi.Shuffler.AudioEngine.Loops
             var outFrames = barEnd - barStart;
             if (outFrames <= _crossfadeFrames) return;
 
-            var loopBar = ((bar - _loop.StartBar) % _loop.Bars + _loop.Bars) % _loop.Bars;
-            var speed = _loopBarFrames / outFrames; // loop frames per output frame
+            // the loop starts again from its bar 1 on every bar marker, so its phrase lines up with the track's
+            // after a 7-bar phrase or a short bar
+            var phraseStart = Math.Max(_loop.StartBar, _map.SectionStartBar(bar));
+            var loopBar = ((bar - phraseStart) % _loop.Bars + _loop.Bars) % _loop.Bars;
+
+            // a short bar (2 beats of 4) gets the start of the loop's bar, not all of it squeezed in
+            var beats = _map.BeatOfBar(bar + 1) - _map.BeatOfBar(bar);
+            var barFrames = _loopBarFrames * Math.Min(1.0, beats / (double) TempoMap.BeatsPerBar);
+            var speed = barFrames / outFrames; // loop frames per output frame
 
             var pre = (int) Math.Ceiling(Math.Max(PreRollSeconds * _loopRate, (_crossfadeFrames + 64) * speed));
             var post = (int) Math.Ceiling(PostRollSeconds * _loopRate);
             var from = loopBar * _loopBarFrames - pre;
-            var inputFrames = (int) Math.Ceiling(_loopBarFrames) + pre + post;
+            var inputFrames = (int) Math.Ceiling(barFrames) + pre + post;
 
             var input = ReadLoop(from, inputFrames);
             var stretched = Stretch(input, inputFrames, speed);
@@ -338,7 +345,7 @@ namespace Halloumi.Shuffler.AudioEngine.Loops
             // where the bar line is in what came out: where it should be, then lined up by the hits
             var inputLine = pre + (loopBar * _loopBarFrames - Math.Floor(loopBar * _loopBarFrames));
             var line = (int) Math.Round(inputLine / speed);
-            line += AlignmentShift(input, (int) Math.Round(inputLine), (int) Math.Round(_loopBarFrames), stretched, line, speed);
+            line += AlignmentShift(input, (int) Math.Round(inputLine), (int) Math.Round(barFrames), stretched, line, speed);
 
             for (long f = -_crossfadeFrames; f < outFrames; f++)
             {

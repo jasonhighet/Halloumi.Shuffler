@@ -35,6 +35,24 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
             { "ToggleOther", Stems.StemType.Other }
         };
 
+        /// <summary>Loop channel send commands (docs/loop-stems.md): held, the loop to the dub delay.</summary>
+        private static readonly Dictionary<string, Loops.LoopSlotType> LoopSendCommands = new Dictionary<string, Loops.LoopSlotType>
+        {
+            { "Perc1Push", Loops.LoopSlotType.Perc1 },
+            { "Perc2Push", Loops.LoopSlotType.Perc2 },
+            { "Extra1Throw", Loops.LoopSlotType.Extra1 },
+            { "Extra2Throw", Loops.LoopSlotType.Extra2 }
+        };
+
+        /// <summary>Loop channel in/out commands (docs/loop-stems.md).</summary>
+        private static readonly Dictionary<string, Loops.LoopSlotType> LoopToggleCommands = new Dictionary<string, Loops.LoopSlotType>
+        {
+            { "TogglePerc1", Loops.LoopSlotType.Perc1 },
+            { "TogglePerc2", Loops.LoopSlotType.Perc2 },
+            { "ToggleExtra1", Loops.LoopSlotType.Extra1 },
+            { "ToggleExtra2", Loops.LoopSlotType.Extra2 }
+        };
+
         public BassPlayerMidiMapper(BassPlayer.BassPlayer bassPlayer, MidiManager midiManager)
         {
             _bassPlayer = bassPlayer;
@@ -203,6 +221,24 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
                     var channel = StemToggleCommands[controlMapping.CommandName];
                     var state = _bassPlayer.GetStemChannels().FirstOrDefault(x => x.Type == channel);
                     if (state != null) _bassPlayer.SetStemChannelOn(channel, !state.On);
+                }
+            }
+            else if (LoopSendCommands.ContainsKey(controlMapping.CommandName))
+            {
+                // loop channels: held = the loop to the dub delay; let go = the send closes (after a throw, it drops out)
+                var slot = LoopSendCommands[controlMapping.CommandName];
+                if (IsControlOn(midiValue, controlMapping))
+                    _bassPlayer.StartLoopSend(slot);
+                else
+                    _bassPlayer.EndLoopSend(slot);
+            }
+            else if (LoopToggleCommands.ContainsKey(controlMapping.CommandName))
+            {
+                if (IsControlOn(midiValue, controlMapping))
+                {
+                    var slot = LoopToggleCommands[controlMapping.CommandName];
+                    var state = _bassPlayer.GetLoopChannels().FirstOrDefault(x => x.Slot == slot);
+                    if (state != null) _bassPlayer.SetLoopChannelOn(slot, !state.On);
                 }
             }
             else if (controlMapping.CommandName == "FadeNow")

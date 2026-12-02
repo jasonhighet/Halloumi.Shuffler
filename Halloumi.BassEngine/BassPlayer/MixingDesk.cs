@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Halloumi.Shuffler.AudioEngine.Channels;
 using Halloumi.Shuffler.AudioEngine.Models;
 using Halloumi.Shuffler.AudioEngine.Plugins;
@@ -56,6 +56,11 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             SpeakerOutput.AddInputChannel(DubReverbMixer);
             ReverbSend = new Stems.StemSend(TrackMixer, DubReverbMixer);
 
+            // the current track's loop slots (docs/loop-stems.md) send to the same delay and reverb, through a pair
+            // of sends of their own (each send has one writer)
+            LoopDelaySend = new Stems.StemSend(TrackMixer, DubDelayMixer);
+            LoopReverbSend = new Stems.StemSend(TrackMixer, DubReverbMixer);
+
             // sampler (the sample player's output is added by Sampler)
             SamplerMixer = new MixerChannel(bpmProvider);
             SamplerMixer.CutBass();
@@ -88,6 +93,12 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         /// <summary>Carries the current track's reverb sends from its StemSet to <see cref="DubReverbMixer" />.</summary>
         public Stems.StemSend ReverbSend { get; }
+
+        /// <summary>Carries the current track's loop delay sends (its LoopSet) to <see cref="DubDelayMixer" />.</summary>
+        public Stems.StemSend LoopDelaySend { get; }
+
+        /// <summary>Carries the current track's loop reverb sends (its LoopSet) to <see cref="DubReverbMixer" />.</summary>
+        public Stems.StemSend LoopReverbSend { get; }
 
         public MixerChannel SamplerMixer { get; }
 

@@ -41,6 +41,12 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
             }
         }
 
+        /// <summary>Saves every track's attributes on a worker thread, as <see cref="SaveExtendedAttributes(string, Dictionary{string, string})" /> does.</summary>
+        public static void SaveToDatabaseInBackground()
+        {
+            Task.Run(() => SaveToDatabase());
+        }
+
         public static void SaveToDatabase()
         {
             var attributes = AllAttributes.Select(x => x.Value).ToList().OrderBy(x => x.Track).ToList();
@@ -324,6 +330,17 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
             {
                 attributes.Add(BeatMarkersKey, track.TempoMap.MarkersText());
                 attributes.Add(BeatMarkersBpmKey, track.TempoMap.BpmText());
+            }
+
+            // the loop slots are saved straight away by the loop browser, not from the track: keep them
+            var existing = GetExtendedAttributes(track.Description);
+            if (existing != null)
+            {
+                foreach (var key in Loops.LoopSlots.Keys)
+                {
+                    string value;
+                    if (existing.TryGetValue(key, out value)) attributes[key] = value;
+                }
             }
 
             SaveExtendedAttributes(track.Description, attributes);

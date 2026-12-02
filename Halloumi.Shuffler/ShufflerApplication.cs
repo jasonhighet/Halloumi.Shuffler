@@ -320,6 +320,7 @@ namespace Halloumi.Shuffler
             BassPlayer.SetStemReverbLevel(StemType.Vocals, s.DubReverbVocals / 100f);
             BassPlayer.SetStemReverbLevel(StemType.Drums, s.DubReverbDrums / 100f);
             BassPlayer.SetStemReverbLevel(StemType.Other, s.DubReverbOther / 100f);
+            foreach (var level in ParseLoopReverbLevels()) BassPlayer.SetLoopReverbLevel(level.Key, level.Value / 100f);
 
             BassPlayer.LimitSongLength = s.LimitSongLength;
             BassPlayer.SetMonitorVolume(s.MonitorVolume);
@@ -1411,6 +1412,108 @@ namespace Halloumi.Shuffler
         {
             var track = GetTrackByFilename(filename);
             return LoopSampleIndex.ParseTrackKey(track?.Key, out root, out minor);
+        }
+
+        /// <summary>The track's loop slots that hold a loop (docs/loop-stems.md, "Loop slots").</summary>
+        public Dictionary<LoopSlotType, LoopSlot> GetLoopSlots(string filename)
+        {
+            var track = GetTrackOrLoadNonLibrary(filename);
+            return track == null ? new Dictionary<LoopSlotType, LoopSlot>() : LoopSlots.Load(track.Description);
+        }
+
+        /// <summary>
+        ///     Saves a loop slot straight away; null empties it and deletes its render. Loaded copies of the track
+        ///     pick the change up.
+        /// </summary>
+        public void SaveLoopSlot(string filename, LoopSlotType type, LoopSlot slot)
+        {
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track == null) return;
+
+            LoopSlots.Save(track.Description, type, slot);
+            if (slot == null)
+            {
+                BassPlayer.ReleaseLoops(track.Artist, track.Title);
+                LoopSlots.DeleteRender(track.Artist, track.Title, type);
+            }
+            BassPlayer.ReloadLoops(track.Artist, track.Title);
+        }
+
+        /// <summary>
+        ///     Closes a track's loop renders wherever it's loaded, so they can be rendered again (on the UI thread,
+        ///     before <see cref="RenderLoopSlot" />). <see cref="SaveLoopSlot" /> opens them again.
+        /// </summary>
+        public void ReleaseLoopRenders(string filename)
+        {
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track != null) BassPlayer.ReleaseLoops(track.Artist, track.Title);
+        }
+
+        /// <summary>Opens a track's loop renders again wherever it's loaded (after a render failed).</summary>
+        public void ReloadLoopRenders(string filename)
+        {
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track != null) BassPlayer.ReloadLoops(track.Artist, track.Title);
+        }
+
+        // ---------- loop channels on the dub area (docs/loop-stems.md, "Playing them live") ----------
+
+        /// <summary>What the current track's loop channels are doing, for the Stems panel.</summary>
+        public LoopPlaybackState GetLoopPlayback() => new LoopPlaybackState
+        {
+            HasLoops = BassPlayer.CurrentTrackHasLoops,
+            CanSwitch = BassPlayer.CanSwitchLoops,
+            Status = BassPlayer.CurrentTrackLoopStatus,
+            Channels = BassPlayer.GetLoopChannels()
+        };
+
+        public bool SetLoopChannelOn(LoopSlotType slot, bool on) => BassPlayer.SetLoopChannelOn(slot, on);
+
+        public bool StartLoopSend(LoopSlotType slot) => BassPlayer.StartLoopSend(slot);
+
+        public void EndLoopSend(LoopSlotType slot) => BassPlayer.EndLoopSend(slot);
+
+        /// <summary>Sets a loop channel's reverb send level (0 to 1). It carries on to the next track; saved with <see cref="SaveStemReverbLevels" />.</summary>
+        public void SetLoopReverbLevel(LoopSlotType slot, float level)
+        {
+            BassPlayer.SetLoopReverbLevel(slot, level);
+            var levels = ParseLoopReverbLevels();
+            levels[slot] = (int)Math.Round(BassPlayer.GetLoopReverbLevel(slot) * 100);
+            Settings.Default.DubReverbLoops = string.Join(";", levels.Select(x => x.Key + "=" + x.Value));
+        }
+
+        private static Dictionary<LoopSlotType, int> ParseLoopReverbLevels()
+        {
+            var levels = new Dictionary<LoopSlotType, int>();
+            foreach (var entry in (Settings.Default.DubReverbLoops ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = entry.Split('=');
+                if (parts.Length == 2 && Enum.TryParse(parts[0], out LoopSlotType slot) && int.TryParse(parts[1], out var level))
+                    levels[slot] = level;
+            }
+            return levels;
+        }
+
+        /// <summary>
+        ///     Renders a slot's loop over the whole track onto the tempo map, to its file next to the track's stems,
+        ///     and records the map it was rendered against. Takes seconds: call it off the UI thread.
+        /// </summary>
+        public void RenderLoopSlot(string filename, LoopSlot slot, TempoMap map)
+        {
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track == null) throw new InvalidOperationException("The track file wasn't found.");
+            LoopSlots.Render(slot, map, track.Filename, track.Artist, track.Title);
+        }
+
+        /// <summary>"" when the slot's render is there and was made against this map; otherwise why it needs rendering.</summary>
+        public string GetLoopSlotRenderProblem(string filename, LoopSlot slot, TempoMap map)
+        {
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track == null) return "track not found";
+            var file = LoopSlots.GetRenderFile(track.Artist, track.Title, slot.Type);
+            if (file == null) return "no stems folder set";
+            if (!File.Exists(file)) return "not rendered";
+            return slot.RenderedMap == LoopSlots.MapStamp(map) ? "" : "out of date (the beat map has changed)";
         }
 
         /// <summary>

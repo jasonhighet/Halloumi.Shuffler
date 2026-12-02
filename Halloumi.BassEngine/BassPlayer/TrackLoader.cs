@@ -195,6 +195,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
                 // the track's stems, if it has any (docs/stems.md); never stops the track loading
                 StemSet.Attach(track);
+
+                // its rendered loop slots (docs/loop-stems.md), likewise
+                Loops.LoopSet.Attach(track);
             }
 
             _cache.MarkRecent(track);
@@ -218,6 +221,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
             // unhook the stems before the audio they're mixed into is freed
             StemSet.Detach(track);
+            Loops.LoopSet.Detach(track);
 
             AudioStreamHelper.UnloadAudio(track);
             track.SyncProc = null;
