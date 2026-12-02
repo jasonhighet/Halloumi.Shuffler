@@ -175,7 +175,9 @@ namespace Halloumi.Shuffler.AudioEngine.Loops
             if (info == null) return null;
             var channels = Math.Max(1, info.chans);
             var trackFrames = Bass.BASS_ChannelGetLength(source, BASSMode.BASS_POS_BYTE) / (4L * channels);
-            var stamp = track.TempoMap == null ? null : LoopSlots.MapStamp(track.TempoMap);
+            bool assumed;
+            var map = LoopSlots.GetTempoMap(track, out assumed);
+            var stamp = map == null ? null : LoopSlots.MapStamp(map);
 
             var loops = new List<Loop>();
             var problems = new List<string>();

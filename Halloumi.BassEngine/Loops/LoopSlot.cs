@@ -223,6 +223,56 @@ namespace Halloumi.Shuffler.AudioEngine.Loops
         }
 
         /// <summary>
+        ///     The tempo map a loaded track's loops are laid onto: its saved beat map, or, without one, a steady map
+        ///     assumed from its fades (<see cref="AssumeSteadyTempo" />). Null if there's nothing to go on.
+        /// </summary>
+        public static TempoMap GetTempoMap(Models.Track track, out bool assumed)
+        {
+            assumed = false;
+            if (track == null) return null;
+            if (track.TempoMap != null) return track.TempoMap;
+
+            var map = AssumeSteadyTempo(track);
+            assumed = map != null;
+            return map;
+        }
+
+        /// <summary>
+        ///     A beat map for a track with a steady beat (drum and bass, house), so it needs no bar markers
+        ///     (docs/loop-stems.md, "Tracks without a beat map"). Bar 1 is the start of the fade-in. With a fade-out,
+        ///     the beats from the fade-in's start to the fade-out's start are counted at the fades' average tempo: a
+        ///     whole number of bars puts a second marker there, otherwise the tempo is set so the fade-out still
+        ///     lands on a beat. Either way the beat can't drift away over the track. The tempo is Shuffler's
+        ///     normalised one (68-136: drum and bass at 174 is 87), as the loops are. Needs the track's audio loaded
+        ///     (for the positions in seconds).
+        /// </summary>
+        public static TempoMap AssumeSteadyTempo(Models.Track track)
+        {
+            if (track == null || !track.IsAudioLoaded()) return null;
+
+            // normalised to 68-136, as every BPM in Shuffler (and its loop library) is
+            if (track.FadeInLengthSeconds <= 0)
+                return track.TagBpm > 0 ? new TempoMap(0, (double) BpmHelper.NormaliseBpm(track.TagBpm * track.BpmAdjustmentRatio)) : null;
+
+            var inBpm = (double) track.StartBpm;
+            if (inBpm <= 0) return null;
+            var outBpm = track.FadeOutLengthSeconds > 0 ? (double) track.EndBpm : inBpm;
+
+            var inStart = track.SamplesToSeconds(track.FadeInStart);
+            var map = new TempoMap(inStart, inBpm);
+
+            var outStart = track.SamplesToSeconds(track.FadeOutStart);
+            if (track.FadeOutLengthSeconds <= 0 || outStart <= inStart + 1) return map;
+
+            var gap = outStart - inStart;
+            var beats = (int) Math.Round(gap / ((60.0 / inBpm + 60.0 / outBpm) / 2));
+            if (beats < 4) return map;
+
+            if (TempoMap.IsBarStart(beats) && map.SetMarker(beats, outStart)) return map;
+            return new TempoMap(inStart, beats * 60.0 / gap);
+        }
+
+        /// <summary>
         ///     A short fingerprint of a tempo map, to notice a render made against a map that has changed since.
         /// </summary>
         public static string MapStamp(TempoMap map)

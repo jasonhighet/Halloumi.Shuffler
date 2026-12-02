@@ -97,8 +97,8 @@ These files legitimately bypass `ShufflerApplication` and should not be "fixed":
 | `RawLooper` | Looping a section of a track on its own mixer |
 | `AudioDiagnostics` | Read-only glitch report (output buffer level or ASIO buffer timing, CPU, what is playing); Help > Audio Diagnostics, Ctrl+Shift+D |
 | `StemPlayer` | Dub mode: the current track's dub channels (vocals, drums, bass, other), dropped in and out, with throws/pushes to the dub delay and reverb sends. Each track's stems are mixed into its own audio by a `StemSet` DSP (`Halloumi.BassEngine/Stems/`). See docs/stems.md |
-| `LoopPlayer` | Dub mode's loop channels (Perc 1, Perc 2, Extra 1, Extra 2): the current track's rendered loop slots, brought in and out, pushed (Perc) or thrown (Extra) to the dub delay, sent to the reverb. Kept separate from the stems: each track's loops are added to its audio by a `LoopSet` DSP (`Halloumi.BassEngine/Loops/`), with their own pair of sends. See docs/loop-stems.md |
-| `RawLooper` (audition extras) | The click track (`BeatClicker`) and loop auditioning (`LoopPreview`) are DSPs on the raw loop track's file stream, for Shuffler Details |
+| `LoopPlayer` | Dub mode's loop channels (Perc 1, Perc 2, Extra 1, Extra 2): the current track's rendered loop slots, brought in and out, pushed (Perc) or thrown (Extra) to the dub delay, sent to the reverb. Also auditions loops over the current track for Find Loops (`LoopPreview`, a DSP after the stems). Kept separate from the stems: each track's loops are added to its audio by a `LoopSet` DSP (`Halloumi.BassEngine/Loops/`), with their own pair of sends. See docs/loop-stems.md |
+| `RawLooper` (click track) | The click track (`BeatClicker`) is a DSP on the raw loop track's file stream, for Shuffler Details' Beat Map |
 
 Supporting types: `TrackSyncs`/`TrackSyncType` (BASS position callbacks on a track), `SyncDispatcher` (each component registers handlers for its sync types with `syncs.On(...)`), `BackgroundQueue` (ordered worker for what sync handlers hand off), `TriggerRecorder` (automation being recorded), `VstPluginSlot`/`PluginChannel`.
 
@@ -177,6 +177,6 @@ Detailed docs are in `docs/`:
 - [docs/settings.md](docs/settings.md) — settings reference
 - [docs/mixer-waveform.md](docs/mixer-waveform.md) — the Mixer view's waveform strip: moving the coming mix's fades in whole sections (manual mix mode), kept as part of the extended mix
 - [docs/stems.md](docs/stems.md) — dub mode: pre-rendered stems (vocals, instrumental, drums, bass, other) for the current track as four dub channels with delay throws/pushes and reverb sends; design and build steps
-- [docs/loop-stems.md](docs/loop-stems.md) — loop stems (built): the tempo map from bar markers (Beat Map mode on the Shuffler Details waveform), the loop renderer, the Find Loops window (CastingCouch's sample database, read-only), loop slots, and the loop channels on the dub area (Perc 1/2, Extra 1/2)
+- [docs/loop-stems.md](docs/loop-stems.md) — loop stems (built): the tempo map from bar markers (Beat Map mode on the Shuffler Details waveform), the loop renderer, the Find Loops window (on the dub area, for the current track; CastingCouch's sample database, read-only), loop slots, and the loop channels on the dub area (Perc 1/2, Extra 1/2)
 - [docs/replay-gain.md](docs/replay-gain.md) — ReplayGain 2.0: measured and tagged when Shuffler Details first opens a track; played at tag + 6 dB preamp
 - [docs/fade-suggestions.md](docs/fade-suggestions.md) — how fade positions are suggested, and the harness (`tools/fade-eval/`) that scores them against hand-set fades

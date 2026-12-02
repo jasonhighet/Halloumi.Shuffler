@@ -46,6 +46,11 @@ namespace Halloumi.Shuffler.AudioEngine.Models
         public bool IsManualMixMode { get; set; }
 
         /// <summary>
+        ///     True while the current track loops from its fade-out back to its fade-in, so the mix doesn't happen.
+        /// </summary>
+        public bool IsLooping { get; set; }
+
+        /// <summary>
         ///     True if a fade has been moved from where the extended mix has it (or from the track's own fade).
         /// </summary>
         public bool HasUnsavedMoves =>

@@ -19,6 +19,24 @@ namespace Halloumi.Shuffler.AudioEngine.Loops
         public List<LoopChannelState> Channels { get; set; } = new List<LoopChannelState>();
     }
 
+    /// <summary>The current track, for auditioning loops over it in the Find Loops window (plain data).</summary>
+    public class LoopAuditionTrack
+    {
+        public string Filename { get; set; }
+
+        public bool IsPlaying { get; set; }
+
+        /// <summary>Looping from its fade-out back to its fade-in (the Loop button).</summary>
+        public bool IsLooping { get; set; }
+
+        /// <summary>Where it's playing, in the file's seconds (as the tempo map counts).</summary>
+        public double PositionSeconds { get; set; }
+
+        public double FadeInStartSeconds { get; set; }
+
+        public double FadeOutStartSeconds { get; set; }
+    }
+
     /// <summary>One loop channel (plain data, for the UI).</summary>
     public class LoopChannelState
     {

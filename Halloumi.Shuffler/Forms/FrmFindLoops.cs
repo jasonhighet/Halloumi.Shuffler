@@ -10,7 +10,6 @@ using Halloumi.Common.Windows.Forms;
 using Halloumi.Shuffler.AudioEngine.Loops;
 using Halloumi.Shuffler.AudioEngine.Mixing;
 using Halloumi.Shuffler.AudioLibrary.LoopSamples;
-using Halloumi.Shuffler.Controls;
 using Button = Halloumi.Common.Windows.Controls.Button;
 using CheckBox = Halloumi.Common.Windows.Controls.CheckBox;
 using ComboBox = Halloumi.Common.Windows.Controls.ComboBox;
@@ -22,8 +21,10 @@ namespace Halloumi.Shuffler.Forms
 {
     /// <summary>
     ///     The loop browser (docs/loop-stems.md, "The loop browser"): searches CastingCouch's sample library for
-    ///     loops to lay over the track open in Shuffler Details, and auditions them over it, rendered onto its tempo
-    ///     map. Opened from the waveform's Find Loops... button; not modal, so the waveform stays usable.
+    ///     loops to lay over the track playing in the mixer, and auditions them over it as it plays, rendered onto
+    ///     its saved beat map, so they're heard against whichever stems are in. Opened from the Stems panel's Find
+    ///     Loops... button; not modal, so the mixer stays usable. It stays with the track it was opened for: when the
+    ///     mixer moves on, auditioning stops, and the slots still work.
     ///     <para>
     ///         Big buttons and lists, no double-clicks or drags (docs/ui.md, "Designing for the user").
     ///     </para>
@@ -36,6 +37,9 @@ namespace Halloumi.Shuffler.Forms
         /// <summary>When this few rendered bars are left ahead of the playhead, the next ones are rendered.</summary>
         private const int RefillBars = 4;
 
+        /// <summary>How near the fade-out (in bars) a looping track has the loop rendered at its fade-in, ready for the jump back.</summary>
+        private const int WrapBars = 8;
+
         /// <summary>Time allowed to render before the loop comes in: it comes in on the first bar after this.</summary>
         private const double LeadSeconds = 0.5;
         private const string AllGenres = "All genres";
@@ -45,7 +49,6 @@ namespace Halloumi.Shuffler.Forms
         private static readonly int[] BarChoices = LoopSampleIndex.BarCounts;
 
         private readonly ShufflerApplication _application;
-        private readonly TrackWave _trackWave;
         private readonly string _trackFile;
 
         private readonly Label _lblTrack = new Label();
@@ -59,9 +62,9 @@ namespace Halloumi.Shuffler.Forms
         private readonly CheckBox _chkHalfDouble = new CheckBox();
         private readonly ListView _lstLoops = new ListView();
         private readonly Button _btnLoopIn = new Button();
-        private readonly Button _btnLoopFadeIn = new Button();
         private readonly Button _btnLoopOut = new Button();
-        private readonly Button _btnStop = new Button();
+        private readonly Button _btnLoopTrack = new Button();
+        private readonly Button _btnRerenderAll = new Button();
         private readonly Timer _follow = new Timer { Interval = 100 };
         private readonly KryptonTrackBar _trkLevel = new KryptonTrackBar();
         private readonly ComboBox _cmbBars = new ComboBox();
@@ -84,14 +87,23 @@ namespace Halloumi.Shuffler.Forms
         private int _renderedToBar;
         private bool _rendering;
 
-        // looping the fade-in section: the loop is rendered from the fade-in's bar, and a new loop replaces it there
-        private bool _fadeInMode;
-        private int _fadeInBar;
+        // while the track loops (Loop Track): the bars from its fade-in, rendered before the jump back to there
+        private RenderedLoop _wrap;
+        private int _wrapFromBar;
+        private bool _wrapRendering;
+        private int _wrapVersion;
 
-        public FrmFindLoops(ShufflerApplication application, TrackWave trackWave, string trackFile)
+        // the track's beat map (read again when the window is activated: it's set in Shuffler Details), or a
+        // steady one assumed from its fades
+        private TempoMap _map;
+        private bool _mapAssumed;
+
+        // the track is the mixer's current track
+        private bool _isCurrent = true;
+
+        public FrmFindLoops(ShufflerApplication application, string trackFile)
         {
             _application = application;
-            _trackWave = trackWave;
             _trackFile = trackFile;
 
             Text = "Find Loops";
@@ -108,7 +120,11 @@ namespace Halloumi.Shuffler.Forms
                 _searchDelay.Stop();
                 Search();
             };
-            Load += (sender, e) => Initialise();
+            Load += (sender, e) =>
+            {
+                Initialise();
+                _follow.Start();
+            };
             _follow.Tick += (sender, e) => FollowPlayhead();
             FormClosing += (sender, e) =>
             {
@@ -189,17 +205,16 @@ namespace Halloumi.Shuffler.Forms
             _lstLoops.SelectedIndexChanged += (sender, e) => SelectionChanged();
 
             // playing
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 64, Padding = new Padding(10, 6, 10, 6) };
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 92, Padding = new Padding(10, 6, 10, 6) };
             var row3 = Row();
-            row3.Dock = DockStyle.Fill;
+            row3.Dock = DockStyle.Top;
             SetupButton(_btnLoopIn, "Loop In (next bar)", 180, (sender, e) => LoopIn());
-            SetupButton(_btnLoopFadeIn, "Loop Over Fade-In", 180, (sender, e) => LoopOverFadeIn());
             SetupButton(_btnLoopOut, "Loop Out", 110, (sender, e) => LoopOut());
-            SetupButton(_btnStop, "Stop", 90, (sender, e) => StopAll());
+            SetupButton(_btnLoopTrack, "Loop Track", 160, (sender, e) => _application.SetTrackLooping(!_application.IsTrackLooping));
+            SetupButton(_btnRerenderAll, "Re-render Out of Date", 200, (sender, e) => RerenderOutOfDate());
             row3.Controls.Add(_btnLoopIn);
-            row3.Controls.Add(_btnLoopFadeIn);
             row3.Controls.Add(_btnLoopOut);
-            row3.Controls.Add(_btnStop);
+            row3.Controls.Add(_btnLoopTrack);
             row3.Controls.Add(Caption("   Level:"));
             _trkLevel.Minimum = 0;
             _trkLevel.Maximum = 100;
@@ -207,7 +222,7 @@ namespace Halloumi.Shuffler.Forms
             _trkLevel.TickStyle = TickStyle.None;
             _trkLevel.Width = 180;
             _trkLevel.Margin = new Padding(3, 10, 3, 3);
-            _trkLevel.ValueChanged += (sender, e) => _trackWave.SetLoopAuditionLevel(Level);
+            _trkLevel.ValueChanged += (sender, e) => _application.SetLoopAuditionLevel(Level);
             row3.Controls.Add(_trkLevel);
             row3.Controls.Add(Caption("   Bars:"));
             SetupCombo(_cmbBars, 70);
@@ -217,9 +232,12 @@ namespace Halloumi.Shuffler.Forms
                 if (!_loading && _loopOn) SwapLoop();
             };
             row3.Controls.Add(_cmbBars);
-            _lblStatus.AutoSize = true;
-            _lblStatus.Margin = new Padding(20, 13, 3, 3);
-            row3.Controls.Add(_lblStatus);
+            row3.Controls.Add(Caption("  "));
+            row3.Controls.Add(_btnRerenderAll);
+            _lblStatus.AutoSize = false;
+            _lblStatus.Dock = DockStyle.Fill;
+            _lblStatus.Padding = new Padding(4, 6, 0, 0);
+            bottom.Controls.Add(_lblStatus);
             bottom.Controls.Add(row3);
 
             Controls.Add(_lstLoops);
@@ -271,8 +289,9 @@ namespace Halloumi.Shuffler.Forms
                 var hasKey = _application.GetTrackKeyRoot(_trackFile, out _trackRoot, out _trackMinor);
 
                 var keyName = hasKey ? LoopSampleIndex.RootNames[_trackRoot] + (_trackMinor ? " min" : " maj") : "no key";
-                _lblTrack.Text = (track == null ? System.IO.Path.GetFileNameWithoutExtension(_trackFile) : track.Artist + " - " + track.Title) +
-                                 "    ·    " + keyName + (track != null && !string.IsNullOrEmpty(track.Genre) ? "    ·    " + track.Genre : "");
+                _trackText = (track == null ? System.IO.Path.GetFileNameWithoutExtension(_trackFile) : track.Artist + " - " + track.Title) +
+                             "    ·    " + keyName + (track != null && !string.IsNullOrEmpty(track.Genre) ? "    ·    " + track.Genre : "");
+                ShowTrackLabel();
 
                 var root = hasKey ? LoopSampleIndex.RootNames[_trackRoot] : "";
                 var mode = _trackMinor ? " min" : " maj";
@@ -304,8 +323,11 @@ namespace Halloumi.Shuffler.Forms
                 _loading = false;
             }
 
+            ReadMap();
             RefreshSlots();
             Search();
+            ShowTrackState(CurrentTrack());
+            if (_map == null) _lblStatus.Text = NoMapText;
         }
 
         private void EnableAll(bool enabled)
@@ -313,7 +335,7 @@ namespace Halloumi.Shuffler.Forms
             foreach (Control control in new Control[]
                      {
                          _btnPerc, _btnExtra, _txtSearch, _cmbGenre, _cmbKeyScope, _cmbKeyTolerance, _cmbTempo,
-                         _chkHalfDouble, _lstLoops, _btnLoopIn, _btnLoopFadeIn, _btnLoopOut, _btnStop, _cmbBars
+                         _chkHalfDouble, _lstLoops, _btnLoopIn, _btnLoopOut, _btnLoopTrack, _btnRerenderAll, _cmbBars
                      })
                 control.Enabled = enabled;
         }
@@ -348,12 +370,53 @@ namespace Halloumi.Shuffler.Forms
             _searchDelay.Start();
         }
 
-        /// <summary>The track's tempo where the playhead (or cursor) is, from the tempo map.</summary>
+        private const string NoMapText =
+            "This track has no beat map, and its tempo can't be worked out from its fades: set its bar markers in Shuffler Details (Beat Map).";
+
+        /// <summary>
+        ///     Reads the track's beat map again. Without a saved one, a steady tempo is assumed from the fades (and
+        ///     kept, once worked out, after the track leaves the mixer).
+        /// </summary>
+        private void ReadMap()
+        {
+            bool assumed;
+            var map = _application.GetLoopTempoMap(_trackFile, out assumed);
+            if (map == null && _mapAssumed) return;
+            _map = map;
+            _mapAssumed = assumed;
+            ShowTrackLabel();
+        }
+
+        private string _trackText = "";
+
+        /// <summary>The track, its key and genre, and the beat map loops go onto (saved, or a steady tempo assumed).</summary>
+        private void ShowTrackLabel()
+        {
+            var map = _map == null ? "    ·    no beat map"
+                : _mapAssumed ? "    ·    steady " + _map.AverageBpm.ToString("0.0") + " BPM from the fades (no beat map: set bar markers if loops drift)"
+                : "    ·    beat map";
+            _lblTrack.Text = _trackText + map;
+        }
+
+        private const string NotCurrentText =
+            "This track isn't playing in the mixer now, so loops can't be auditioned. The slots still work.";
+
+        /// <summary>The track, if it's the mixer's current track (where it is, whether it's playing).</summary>
+        private LoopAuditionTrack CurrentTrack()
+        {
+            var track = _application.GetLoopAuditionTrack();
+            return track != null && string.Equals(track.Filename, _trackFile, StringComparison.OrdinalIgnoreCase) ? track : null;
+        }
+
+        /// <summary>Where the track is playing, in seconds; 0 when it isn't the current track.</summary>
+        private double PositionSeconds => CurrentTrack()?.PositionSeconds ?? 0;
+
+        /// <summary>The track's tempo where it's playing, from the beat map.</summary>
         private double TrackBpm(out TempoMap map)
         {
-            map = _trackWave.GetLoopTempoMap();
+            map = _map;
             if (map == null) return 0;
-            var bpm = map.BpmAt(_trackWave.PlayheadSeconds);
+            var bpm = map.BpmAt(PositionSeconds);
             return bpm > 0 && bpm < 400 ? bpm : 0;
         }
 
@@ -424,10 +487,11 @@ namespace Halloumi.Shuffler.Forms
 
         // ---------- auditioning ----------
         //
-        // Loop In starts playback from the cursor (if it isn't playing) and brings the loop in on the next bar
-        // of the tempo map. The loop is rendered 16 bars at a time ahead of the playhead, so it plays on for as
-        // long as the track does. The loop's bar 1 is the tempo map's bar 1, so a 4-bar loop's phrase starts on
-        // bars 1, 5, 9... as it will in the full render. Choosing another loop swaps it at the next bar line.
+        // Loop In brings the loop in over the playing track on the next bar of its beat map. The loop is rendered
+        // 16 bars at a time ahead of the play position, so it plays on for as long as the track does, laid out as
+        // the full render will be (starting again on each bar marker). Choosing another loop swaps it at the next
+        // bar line. While the track loops (Loop Track), the bars from its fade-in are rendered before it reaches its
+        // fade-out, so the loop is there when it jumps back.
 
         private LoopSample Selected =>
             _lstLoops.SelectedItems.Count == 0 ? null : (LoopSample) _lstLoops.SelectedItems[0].Tag;
@@ -481,77 +545,45 @@ namespace Halloumi.Shuffler.Forms
             StartLoop(SourceFor(sample));
         }
 
-        /// <summary>Starts playback from the cursor if needed, and brings a loop in on the next bar.</summary>
+        /// <summary>Brings a loop in over the playing track on the next bar.</summary>
         private void StartLoop(LoopSource source)
         {
-            if (_trackWave.GetLoopTempoMap() == null) return;
+            if (_map == null)
+            {
+                _lblStatus.Text = NoMapText;
+                return;
+            }
+            if (CurrentTrack() == null)
+            {
+                _lblStatus.Text = NotCurrentText;
+                return;
+            }
 
             _source = source;
             _loopOn = true;
-            _fadeInMode = false;
             _rendered = null;
-            _trackWave.SetLoopAudition(null, 0);
-            _trackWave.PlayFromCursor();
-            _follow.Start();
+            ClearWrap();
+            Push();
             Render(NextBar(), false);
-        }
-
-        /// <summary>
-        ///     Loops the fade-in section with the loop over all of it, from its first bar: the loop is rendered
-        ///     first, then the fade-in starts playing, so it's in from the first beat every time round.
-        /// </summary>
-        private void LoopOverFadeIn()
-        {
-            var sample = Selected;
-            if (sample == null)
-            {
-                _lblStatus.Text = "Choose a loop in the list first.";
-                return;
-            }
-
-            var fadeIn = _trackWave.FadeInStartSeconds;
-            if (fadeIn < 0)
-            {
-                _lblStatus.Text = "This track has no fade-in section.";
-                return;
-            }
-
-            var map = _trackWave.GetLoopTempoMap();
-            if (map == null) return;
-
-            // the fade-in is set on the beat: its nearest bar
-            var bar = map.BarAtBeat(Math.Round(map.BeatAt(fadeIn)));
-
-            _source = SourceFor(sample);
-            _loopOn = true;
-            _fadeInMode = true;
-            _fadeInBar = bar;
-            _rendered = null;
-            _trackWave.StopLoopAudition();
-            _follow.Start();
-            Render(bar, false, () =>
-            {
-                if (!_trackWave.LoopFadeIn()) _lblStatus.Text = "This track has no fade-in section.";
-            });
         }
 
         /// <summary>Takes the loop out now; the track plays on.</summary>
         private void LoopOut()
         {
             _loopOn = false;
-            _fadeInMode = false;
-            _follow.Stop();
             _renderVersion++;
             _rendering = false;
             _rendered = null;
-            _trackWave.SetLoopAudition(null, 0);
+            ClearWrap();
+            _application.SetLoopAudition(_trackFile, null, 0);
             if (!IsDisposed) _lblStatus.Text = "Loop out.";
         }
 
-        private void StopAll()
+        private void ClearWrap()
         {
-            LoopOut();
-            _trackWave.StopLoopAudition();
+            _wrap = null;
+            _wrapVersion++;
+            _wrapRendering = false;
         }
 
         /// <summary>Another loop chosen while one is in: it comes in at the next bar line.</summary>
@@ -560,44 +592,130 @@ namespace Halloumi.Shuffler.Forms
             var sample = Selected;
             if (sample == null) return;
             _source = SourceFor(sample);
-            if (_fadeInMode) Render(_fadeInBar, false); // looping the fade-in: the new loop over all of it
-            else Render(NextBar(), _rendered != null);
+            ClearWrap();
+            Render(NextBar(), _rendered != null);
         }
 
-        /// <summary>The first bar that starts after the playhead plus the time to render.</summary>
+        /// <summary>The first bar that starts after the play position plus the time to render.</summary>
         private int NextBar()
         {
-            var map = _trackWave.GetLoopTempoMap();
-            if (map == null) return 0;
-            return map.BarAtBeat(map.BeatAt(_trackWave.PlayheadSeconds + LeadSeconds)) + 1;
+            if (_map == null) return 0;
+            return _map.BarAtBeat(_map.BeatAt(PositionSeconds + LeadSeconds)) + 1;
         }
 
-        /// <summary>Keeps bars rendered ahead of the playhead, and starts again after a jump.</summary>
+        /// <summary>
+        ///     Every tenth of a second: notices the mixer moving on to another track, lights Loop Track, keeps bars
+        ///     rendered ahead of the play position, and starts again after a jump.
+        /// </summary>
         private void FollowPlayhead()
         {
-            if (!_loopOn || _rendering || !_trackWave.IsPlaying) return;
+            var track = CurrentTrack();
+            ShowTrackState(track);
+            if (track == null || !_loopOn || !track.IsPlaying || _map == null || _rendering) return;
 
-            var map = _trackWave.GetLoopTempoMap();
-            if (map == null) return;
-            var bar = map.BarAtBeat(map.BeatAt(_trackWave.PlayheadSeconds));
+            var bar = _map.BarAtBeat(_map.BeatAt(track.PositionSeconds));
 
             if (_rendered == null || bar < _renderedFromBar - 1 || bar >= _renderedToBar)
-                Render(NextBar(), false); // a jump (or the start): in again at the next bar
+            {
+                if (_wrap != null && bar >= _wrapFromBar - 1 && bar < _wrapFromBar + RenderBars - RefillBars)
+                {
+                    // the track has gone round: the bars from its fade-in are already in
+                    _rendered = _wrap;
+                    _renderedFromBar = _wrapFromBar;
+                    _renderedToBar = _wrapFromBar + RenderBars;
+                    _wrap = null;
+                    Push();
+                }
+                else
+                {
+                    Render(NextBar(), false); // a jump (or the start): in again at the next bar
+                }
+            }
             else if (_renderedToBar - bar <= RefillBars)
+            {
                 Render(Math.Max(_renderedFromBar, bar), false); // more ahead: the bars already playing render the same
+            }
+            else if (track.IsLooping)
+            {
+                RenderWrap(track, bar);
+            }
+        }
+
+        /// <summary>Shows whether the track is the mixer's current one, and lights Loop Track while it loops.</summary>
+        private void ShowTrackState(LoopAuditionTrack track)
+        {
+            var isCurrent = track != null;
+            if (isCurrent != _isCurrent)
+            {
+                _isCurrent = isCurrent;
+                if (!isCurrent)
+                {
+                    if (_loopOn) LoopOut();
+                    _lblStatus.Text = NotCurrentText;
+                }
+            }
+
+            if (_btnLoopIn.Enabled != isCurrent) _btnLoopIn.Enabled = isCurrent;
+            if (_btnLoopOut.Enabled != isCurrent) _btnLoopOut.Enabled = isCurrent;
+            if (_btnLoopTrack.Enabled != isCurrent) _btnLoopTrack.Enabled = isCurrent;
+            var text = isCurrent && track.IsLooping ? "● Looping Track" : "Loop Track";
+            if (_btnLoopTrack.Text != text) _btnLoopTrack.Text = text;
+        }
+
+        /// <summary>
+        ///     The track loops and is nearing its fade-out: renders the loop's bars from the fade-in, so they're
+        ///     there when it jumps back.
+        /// </summary>
+        private void RenderWrap(LoopAuditionTrack track, int bar)
+        {
+            if (_wrap != null || _wrapRendering || _source == null) return;
+
+            // the fade-in is set on the beat: its nearest bar line
+            var fadeInBar = _map.BarAtBeat(Math.Round(_map.BeatAt(track.FadeInStartSeconds)));
+            var fadeOutBar = _map.BarAtBeat(_map.BeatAt(track.FadeOutStartSeconds));
+            if (fadeInBar >= bar || fadeOutBar - bar > WrapBars) return;
+
+            var source = _source;
+            var mapCopy = _map.Clone();
+            var version = ++_wrapVersion;
+            _wrapRendering = true;
+
+            Task.Run(() => _application.RenderLoopAudition(source, mapCopy, _trackFile, fadeInBar, RenderBars)).ContinueWith(task =>
+            {
+                if (IsDisposed || version != _wrapVersion) return;
+                _wrapRendering = false;
+                if (task.Exception != null) return;
+                _wrap = task.Result;
+                _wrapFromBar = fadeInBar;
+                Push();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        /// <summary>
+        ///     Gives the track the rendered pieces: the bars ahead, and the bars from the fade-in when they're ready
+        ///     and don't overlap.
+        /// </summary>
+        private void Push()
+        {
+            var pieces = new List<RenderedLoop>();
+            if (_rendered != null) pieces.Add(_rendered);
+            if (_wrap != null && (_rendered == null ||
+                                  _wrap.StartFrame >= _rendered.StartFrame + _rendered.Frames ||
+                                  _wrap.StartFrame + _wrap.Frames <= _rendered.StartFrame))
+                pieces.Add(_wrap);
+            _application.SetLoopAudition(_trackFile, pieces.ToArray(), Level);
         }
 
         /// <summary>
         ///     Renders 16 bars of the loop from a bar, off the UI thread, and puts it in. Merged: the loop already in
         ///     plays up to that bar, then the new one.
         /// </summary>
-        private void Render(int fromBar, bool merge, Action then = null)
+        private void Render(int fromBar, bool merge)
         {
-            var map = _trackWave.GetLoopTempoMap();
-            if (map == null || _source == null) return;
+            if (_map == null || _source == null) return;
 
             var source = _source;
-            var mapCopy = map.Clone();
+            var mapCopy = _map.Clone();
             var version = ++_renderVersion;
             _rendering = true;
             var name = System.IO.Path.GetFileName(source.File);
@@ -610,7 +728,6 @@ namespace Halloumi.Shuffler.Forms
                 {
                     _lblStatus.Text = task.Exception.GetBaseException().Message;
                     _loopOn = false;
-                    _follow.Stop();
                     return;
                 }
 
@@ -627,8 +744,7 @@ namespace Halloumi.Shuffler.Forms
                     _renderedToBar = fromBar + RenderBars;
                 }
 
-                _trackWave.SetLoopAudition(_rendered, Level);
-                then?.Invoke();
+                Push();
                 _lblStatus.Text = name + ": in from bar " + (fromBar + 1) +
                                   (source.Semitones != 0 ? ", moved " + (source.Semitones > 0 ? "+" : "") + source.Semitones + " st" : "") +
                                   " (" + source.Bars + " bar" + (source.Bars == 1 ? "" : "s") + ")";

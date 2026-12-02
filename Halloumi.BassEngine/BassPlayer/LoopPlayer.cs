@@ -23,6 +23,8 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
     ///             and the loop drops out, leaving the echoes.</item>
     ///         <item>Reverb send levels belong to the desk, as the stems' do.</item>
     ///     </list>
+    ///     It also auditions loops over the current track for the Find Loops window (a <see cref="LoopPreview" />
+    ///     on it), taken out when the current track changes.
     /// </summary>
     internal class LoopPlayer
     {
@@ -30,7 +32,13 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         private readonly TrackLoader _loader;
         private readonly MixingDesk _desk;
         private readonly Func<Track> _rawLoopTrack;
+        private readonly Playback _playback;
         private readonly object _lock = new object();
+
+        // auditioning (Find Loops): on the current track only
+        private readonly object _auditionLock = new object();
+        private LoopPreview _audition;
+        private Track _auditionTrack;
 
         private readonly Dictionary<LoopSlotType, float> _reverbLevels = new Dictionary<LoopSlotType, float>();
         private readonly Dictionary<LoopSlotType, Track> _held = new Dictionary<LoopSlotType, Track>();
@@ -41,7 +49,12 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             _loader = loader;
             _desk = desk;
             _rawLoopTrack = rawLoopTrack;
-            playback.TrackChanged += (sender, e) => ResetOtherTracks();
+            _playback = playback;
+            playback.TrackChanged += (sender, e) =>
+            {
+                SetAudition(null, 0);
+                ResetOtherTracks();
+            };
         }
 
         private Track CurrentTrack => _deck.Current;
@@ -179,6 +192,55 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             if (raw != null && raw.IsAudioLoaded() && !tracks.Contains(raw)) tracks.Add(raw);
             return tracks.Where(t => string.Equals(t.Artist, artist, StringComparison.OrdinalIgnoreCase) &&
                                      string.Equals(t.Title, title, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        // ---------- auditioning (Find Loops) ----------
+
+        public LoopAuditionTrack GetAuditionTrack()
+        {
+            var track = CurrentTrack;
+            if (track == null || !track.IsAudioLoaded()) return null;
+            return new LoopAuditionTrack
+            {
+                Filename = track.Filename,
+                IsPlaying = AudioStreamHelper.IsPlaying(track),
+                IsLooping = _playback.LoopTrack,
+                PositionSeconds = track.SamplesToSeconds(AudioStreamHelper.GetPosition(track)),
+                FadeInStartSeconds = track.SamplesToSeconds(track.FadeInStart),
+                FadeOutStartSeconds = track.SamplesToSeconds(track.FadeOutStart)
+            };
+        }
+
+        public void SetAudition(RenderedLoop[] pieces, float level)
+        {
+            var track = CurrentTrack;
+            lock (_auditionLock)
+            {
+                var none = pieces == null || pieces.Length == 0 || track == null || !track.IsAudioLoaded();
+                if (_audition != null && (none || !ReferenceEquals(track, _auditionTrack) || _audition.Source != track.SourceChannelId))
+                {
+                    _audition.Dispose();
+                    _audition = null;
+                    _auditionTrack = null;
+                }
+                if (none) return;
+
+                if (_audition == null)
+                {
+                    _audition = new LoopPreview(track.SourceChannelId);
+                    _auditionTrack = track;
+                }
+                _audition.Level = level;
+                _audition.Loops = pieces;
+            }
+        }
+
+        public void SetAuditionLevel(float level)
+        {
+            lock (_auditionLock)
+            {
+                if (_audition != null) _audition.Level = level;
+            }
         }
 
         /// <summary>Points the loop sends at a track (the current one) and gives it the desk's reverb levels.</summary>

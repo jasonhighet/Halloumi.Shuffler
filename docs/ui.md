@@ -107,6 +107,8 @@ Shows the current state of the effects chain and mixer channels. `TrackMixerCont
 
 `Controls/StemsControl.cs` is the **Stems** strip at the top of the Samples column, above the sampler: the current track's dub channels (Vocals, Drums, Bass, Other; or Vocals and Music), each with an on/off button, a **Throw** or **Push** to the dub delay, and a **Reverb** slider, plus the delay length and the delay's **Feedback** slider (`GetDubDelayFeedback()` / `SetDubDelayFeedback()`). Through `ShufflerApplication.GetStemPlayback()`, `SetStemChannelOn()`, `StartStemSend()` / `EndStemSend()` and `SetStemReverbLevel()`. See [stems.md](stems.md).
 
+Under the feedback slider, **Find Loops...** opens the loop browser (`Forms/FrmFindLoops.cs`) for the current track, a separate window: searches CastingCouch's sample library for Perc (atonal) or Extra (in key) loops by genre, key, tempo and text, auditions one over the track as it plays (on the next bar, rendered onto its saved beat map), and puts loops into the track's four slots. **Loop Track** keeps the track going round while you look. See [loop-stems.md](loop-stems.md#the-loop-browser-step-3).
+
 `Controls/MixOverviewControl.cs` is the waveform strip across the top of the Mixer view, above a draggable splitter. The top row is the current track. The bottom row holds the end of the previous track (under the current track's fade-in) and the next track (under its fade-out). Each is shown as heard, with the fade sections shaded. It gets its data from `ShufflerApplication.GetMixOverview()` and `GetWaveformPeaks()`. See [mixer-waveform.md](mixer-waveform.md).
 
 ### MixableTracks
@@ -203,7 +205,7 @@ A section becomes active when you click its coloured band, drag one of its edges
 
 **Beat Map** ("Beat Map" button, Shuffler mode). Shows and edits the track's tempo map: a line per beat and bar over the waveform, worked out from **bar markers**. Right-click where a bar starts, Set Bar Marker (it goes at the red cursor, like Set Fade-In Start); drag a marker to move it (follows the Snap setting). Each section shows its bar count and BPM; right-click for Remove Bar Marker, One More / One Fewer Bar Here and Clear. The grid itself can't be dragged. **Click** plays a click on every beat while looping. The fade sections can't be dragged while it's on. Code in `Controls/TrackWave.BeatMap.cs`; see [loop-stems.md](loop-stems.md#editing-it-in-shuffler-details).
 
-**Find Loops...** (Shuffler mode) opens the loop browser (`Forms/FrmFindLoops.cs`), a separate window: searches CastingCouch's sample library for Perc (atonal) or Extra (in key) loops by genre, key, tempo and text, and plays one over 8 bars of the track from the playhead, rendered onto the beat map. See [loop-stems.md](loop-stems.md#the-loop-browser-step-3).
+Loops are found in the mixer, not here: **Find Loops...** is on the Stems panel (see below). The bar markers set here are what they're rendered against.
 
 ### VolumeLevel
 

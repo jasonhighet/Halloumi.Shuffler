@@ -170,9 +170,21 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
                 track.Key = attributes["Key"];
             }
 
+            track.TempoMap = ReadTempoMap(attributes);
+        }
+
+        /// <summary>A track's saved tempo map (its bar markers), or null if it has none.</summary>
+        public static TempoMap GetTempoMap(string trackDescription)
+        {
+            var attributes = GetExtendedAttributes(trackDescription);
+            return attributes == null ? null : ReadTempoMap(attributes);
+        }
+
+        private static TempoMap ReadTempoMap(Dictionary<string, string> attributes)
+        {
             string markers, bpm;
-            track.TempoMap = attributes.TryGetValue(BeatMarkersKey, out markers) &&
-                             attributes.TryGetValue(BeatMarkersBpmKey, out bpm)
+            return attributes.TryGetValue(BeatMarkersKey, out markers) &&
+                   attributes.TryGetValue(BeatMarkersBpmKey, out bpm)
                 ? TempoMap.Parse(markers, bpm)
                 : null;
         }

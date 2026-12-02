@@ -62,6 +62,7 @@
             btnPause = new ComponentFactory.Krypton.Toolkit.KryptonButton();
             btnSkipToEnd = new ComponentFactory.Krypton.Toolkit.KryptonButton();
             btnNext = new ComponentFactory.Krypton.Toolkit.KryptonButton();
+            btnLoop = new ComponentFactory.Krypton.Toolkit.KryptonButton();
             pnlTrackInfo = new ComponentFactory.Krypton.Toolkit.KryptonPanel();
             lblNextTrack = new Halloumi.Common.Windows.Controls.Label();
             lblPrevTrack = new Halloumi.Common.Windows.Controls.Label();
@@ -425,7 +426,7 @@
             pnlLeft.Name = "pnlLeft";
             pnlLeft.Padding = new System.Windows.Forms.Padding(7, 8, 7, 8);
             pnlLeft.PanelBackStyle = ComponentFactory.Krypton.Toolkit.PaletteBackStyle.PanelAlternate;
-            pnlLeft.Size = new System.Drawing.Size(390, 166);
+            pnlLeft.Size = new System.Drawing.Size(464, 166);
             pnlLeft.TabIndex = 20;
             // 
             // flpRankButtons
@@ -440,7 +441,7 @@
             flpRankButtons.Location = new System.Drawing.Point(7, 88);
             flpRankButtons.Margin = new System.Windows.Forms.Padding(0);
             flpRankButtons.Name = "flpRankButtons";
-            flpRankButtons.Size = new System.Drawing.Size(376, 70);
+            flpRankButtons.Size = new System.Drawing.Size(450, 70);
             flpRankButtons.TabIndex = 22;
             // 
             // btnRankExcellent
@@ -497,11 +498,12 @@
             flpButtons.Controls.Add(btnPause);
             flpButtons.Controls.Add(btnSkipToEnd);
             flpButtons.Controls.Add(btnNext);
+            flpButtons.Controls.Add(btnLoop);
             flpButtons.Dock = System.Windows.Forms.DockStyle.Top;
             flpButtons.Location = new System.Drawing.Point(7, 8);
             flpButtons.Margin = new System.Windows.Forms.Padding(6);
             flpButtons.Name = "flpButtons";
-            flpButtons.Size = new System.Drawing.Size(376, 80);
+            flpButtons.Size = new System.Drawing.Size(450, 80);
             flpButtons.TabIndex = 21;
             // 
             // btnPrevious
@@ -565,6 +567,15 @@
             btnNext.TabIndex = 12;
             btnNext.Values.Image = Properties.Resources.player_end;
             btnNext.Values.Text = "";
+            // 
+            // btnLoop
+            // 
+            btnLoop.Location = new System.Drawing.Point(74, 70);
+            btnLoop.Margin = new System.Windows.Forms.Padding(0, 0, 4, 0);
+            btnLoop.Name = "btnLoop";
+            btnLoop.Size = new System.Drawing.Size(70, 70);
+            btnLoop.TabIndex = 23;
+            btnLoop.Values.Text = "Loop";
             // 
             // pnlTrackInfo
             // 
@@ -658,6 +669,7 @@
         private ComponentFactory.Krypton.Toolkit.KryptonButton btnPause;
         private ComponentFactory.Krypton.Toolkit.KryptonButton btnSkipToEnd;
         private ComponentFactory.Krypton.Toolkit.KryptonButton btnNext;
+        private ComponentFactory.Krypton.Toolkit.KryptonButton btnLoop;
         private ComponentFactory.Krypton.Toolkit.KryptonButton btnPrevious;
         private ComponentFactory.Krypton.Toolkit.KryptonButton btnReplayMix;
         private System.Windows.Forms.FlowLayoutPanel flpButtons;

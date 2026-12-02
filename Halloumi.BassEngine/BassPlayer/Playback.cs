@@ -75,8 +75,10 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             syncs.On(TrackSyncType.StartFadeOut, track => RunSyncHandler(() =>
             {
                 // the outgoing track's fade-out and the incoming track's fade-in always start together
-                if (TrackHelper.IsSameTrack(track, CurrentTrack))
-                    StartFadeOut();
+                if (!TrackHelper.IsSameTrack(track, CurrentTrack)) return;
+
+                if (LoopTrack) LoopCurrentTrack();
+                else StartFadeOut();
             }));
             syncs.On(TrackSyncType.EndFadeOut, track => RunSyncHandler(EndFadeOut));
             syncs.On(TrackSyncType.EndFadeIn, track => RunSyncHandler(EndFadeIn));
@@ -138,6 +140,43 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         ///     If true, the fade-in section loops until the user moves on.
         /// </summary>
         public bool LoopFadeInForever { get; set; }
+
+        private volatile bool _loopTrack;
+
+        // the track that has gone round its loop at least once: its fade-in has already ended once, so the
+        // fade-in-ended event isn't raised again
+        private Track _loopedTrack;
+
+        /// <summary>
+        ///     If true, the current track loops: at its fade-out it goes back to the start of its fade-in at full
+        ///     volume, with no mix into the next track. Switched off when the track changes, by "fade now" and by
+        ///     skipping to the end. See docs/workflows.md → "Looping the current track".
+        /// </summary>
+        public bool LoopTrack
+        {
+            get { return _loopTrack; }
+            set
+            {
+                if (_loopTrack == value) return;
+                _loopTrack = value;
+                LoopTrackChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>
+        ///     Raised when <see cref="LoopTrack" /> changes, on whichever thread changed it.
+        /// </summary>
+        public event EventHandler LoopTrackChanged;
+
+        /// <summary>
+        ///     Switches looping off from a sync handler: the event is raised on the background queue.
+        /// </summary>
+        private void StopLoopingFromSync()
+        {
+            if (!_loopTrack) return;
+            _loopTrack = false;
+            _background.Post(() => LoopTrackChanged?.Invoke(this, EventArgs.Empty));
+        }
 
         /// <summary>
         ///     True from a "fade now" until the fade-out it started ends.
@@ -404,7 +443,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             var saved = next == null ? null : GetSavedFadeMoves(current, next, _comingMix);
             if (saved != null) saved.IsManualMixMode = _manualMixer.IsOn;
             var mixInLength = previous == null ? 0 : GetSavedFadeMoves(previous, current, _mixIntoCurrent).MixLength;
-            return MixOverviewBuilder.Build(isFadingOut ? previous : null, current, next, saved, mixInLength);
+            var overview = MixOverviewBuilder.Build(isFadingOut ? previous : null, current, next, saved, mixInLength);
+            overview.IsLooping = LoopTrack;
+            return overview;
         }
 
         // ---------- moving the coming mix's fades (docs/mixer-waveform.md) ----------
@@ -683,6 +724,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             var track = CurrentTrack;
             if (track == null) return;
 
+            // skipping to the end means moving on, so a loop would only send it back
+            LoopTrack = false;
+
             ResetTempos();
             SetTrackPosition(track.ActiveLengthSeconds - 0.01D);
 
@@ -822,6 +866,10 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         /// </summary>
         private void StartFadeOut()
         {
+            // moving on to the next track ends any loop (a "fade now" can start this while looping)
+            StopLoopingFromSync();
+            _loopedTrack = null;
+
             var oldPreviousTrack = _deck.Advance();
             var newCurrentTrack = CurrentTrack;
 
@@ -860,6 +908,36 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
                 _background.Post(() => TrackChanged?.Invoke(newCurrentTrack, EventArgs.Empty));
 
             _background.Post(_sampler.Refresh);
+        }
+
+        /// <summary>
+        ///     The current track reached its fade-out with <see cref="LoopTrack" /> on: back to the start of its
+        ///     fade-in, at full volume. It isn't a transition, so nothing fades in or out and the slots stay as
+        ///     they are.
+        /// </summary>
+        private void LoopCurrentTrack()
+        {
+            var track = CurrentTrack;
+            if (track == null) return;
+
+            _loopedTrack = track;
+
+            // looping was switched on after the next track's pre-fade-in started: put it back, ready for later
+            var next = NextTrack;
+            if (next != null && AudioStreamHelper.IsPlayingInMixer(next))
+            {
+                AudioStreamHelper.PauseWithoutWaiting(next);
+                var start = next.UsePreFadeIn ? next.PreFadeInStart : next.FadeInStart;
+                AudioStreamHelper.SetPosition(next, start);
+                AudioStreamHelper.SetVolume(next, next.UsePreFadeIn ? next.PreFadeInStartVolume : next.FadeInStartVolume);
+            }
+
+            track.CurrentStartLoop = 0;
+            track.CurrentEndLoop = 0;
+            AudioStreamHelper.SetVolume(track, 1F);
+
+            // add one so the StartFadeIn sync does not fire again
+            AudioStreamHelper.SetPosition(track, track.FadeInStart + 1);
         }
 
         /// <summary>
@@ -918,7 +996,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
             AudioStreamHelper.SetVolume(track, 1F);
 
-            if (!_manualMixer.IsOn || _manualMixer.FadeTypeIn == ExtendedFadeType.PowerDown)
+            // a looping track's fade-in ended the first time round; going round again is not news
+            var isLoopRepeat = track == _loopedTrack;
+            if (!isLoopRepeat && (!_manualMixer.IsOn || _manualMixer.FadeTypeIn == ExtendedFadeType.PowerDown))
                 _background.Post(() => FadeInEnded?.Invoke(track, EventArgs.Empty));
 
             _background.Post(() =>
@@ -983,6 +1063,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         {
             var track = NextTrack;
             if (track == null || !track.UsePreFadeIn) return;
+
+            // the current track is looping, so there is no mix to lead into
+            if (LoopTrack) return;
 
             // normally loaded when it was queued
             if (!track.IsAudioLoaded()) _loader.LoadTrackAudioData(track);
@@ -1175,6 +1258,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         private void RaiseTrackChanged()
         {
+            // a different track: the loop was for the one before
+            LoopTrack = false;
+
             _desk.SetDelayByBpm();
             TrackChanged?.Invoke(CurrentTrack, EventArgs.Empty);
         }

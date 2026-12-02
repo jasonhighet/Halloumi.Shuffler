@@ -52,13 +52,72 @@ namespace Halloumi.Shuffler.Controls
         private Slider _feedback;
         private int _feedbackShown = -1;
 
+        // Find Loops... (docs/loop-stems.md, "The loop browser"): one window, for the track it was opened on
+        private Halloumi.Common.Windows.Controls.Button _btnFindLoops;
+        private Forms.FrmFindLoops _findLoops;
+        private string _findLoopsTrack;
+
         public StemsControl()
         {
             InitializeComponent();
             for (var i = 0; i < DubChannel.Split.Count; i++) _rows.Add(CreateRow(i));
             for (var i = 0; i < LoopSlots.AllTypes.Count; i++) _loopRows.Add(CreateLoopRow(DubChannel.Split.Count + i));
             CreateFeedbackRow();
+            CreateFindLoopsRow();
             _timer.Tick += (sender, e) => Bind();
+        }
+
+        private const int FindLoopsRowHeight = 44;
+
+        /// <summary>The Find Loops... button, under the feedback row (the panel grows to fit it in Initialize).</summary>
+        private void CreateFindLoopsRow()
+        {
+            const int height = FindLoopsRowHeight;
+            var row = new System.Windows.Forms.Panel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                Height = height,
+                Padding = new Padding(6, 4, 6, 4)
+            };
+            _btnFindLoops = new Halloumi.Common.Windows.Controls.Button
+            {
+                Text = "Find Loops...",
+                Dock = DockStyle.Left,
+                Width = 170,
+                Enabled = false
+            };
+            _btnFindLoops.Click += (sender, e) => OpenFindLoops();
+            row.Controls.Add(_btnFindLoops);
+
+            // docked under the feedback row: the status label (index 0, Fill) docks last
+            pnlStems.Controls.Add(row);
+            pnlStems.Controls.SetChildIndex(row, 1);
+        }
+
+        /// <summary>
+        ///     Opens the loop browser for the current track, or brings it to the front. A window left open on an
+        ///     earlier track is closed first.
+        /// </summary>
+        private void OpenFindLoops()
+        {
+            var track = Application?.GetLoopAuditionTrack();
+            if (track == null) return;
+
+            if (_findLoops != null && !_findLoops.IsDisposed)
+            {
+                if (string.Equals(_findLoopsTrack, track.Filename, StringComparison.OrdinalIgnoreCase))
+                {
+                    _findLoops.Activate();
+                    return;
+                }
+                _findLoops.Close();
+            }
+
+            _findLoops = new Forms.FrmFindLoops(Application, track.Filename);
+            _findLoopsTrack = track.Filename;
+            _findLoops.FormClosed += (sender, e) => _findLoops = null;
+            _findLoops.Show(FindForm());
         }
 
         [Browsable(false)]
@@ -70,6 +129,8 @@ namespace Halloumi.Shuffler.Controls
 
         public void Initialize()
         {
+            // the mixer sets the panel's height after it's built: make room for the Find Loops row
+            Height += FindLoopsRowHeight;
             BindDelay();
             Bind();
             _timer.Start();
@@ -278,6 +339,9 @@ namespace Halloumi.Shuffler.Controls
 
                 status = BindLoops(status);
                 if (lblStatus.Text != status) lblStatus.Text = status;
+
+                var hasTrack = !Application.IsCurrentTrackNull;
+                if (_btnFindLoops.Enabled != hasTrack) _btnFindLoops.Enabled = hasTrack;
 
                 BindFeedback();
             }

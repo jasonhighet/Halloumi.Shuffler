@@ -95,6 +95,24 @@ The crossfade is driven entirely by BASS sync callbacks set during `QueueTrack`.
         └─ dispose PreviousTrack stream
 ```
 
+### Looping the current track
+
+The **Loop** button in the play area (after Next) keeps the current track going round instead of mixing into the next one. It lights up and reads **Looping** while it is on. MIDI command: `LoopTrack` (toggles).
+
+```
+[BASS fires sync at FadeOutStart position, LoopTrack on]
+  └─► Playback.LoopCurrentTrack()   (instead of StartFadeOut)
+        ├─ jump to FadeInStart, volume 1 (no fade-in ramp, no fade-out, slots unchanged)
+        ├─ fade-in start loops play again, at full volume
+        └─ if the next track's pre-fade-in had already started, pause it and put it back
+```
+
+- Nothing fades: the jump goes from the start of the fade-out straight to the start of the fade-in, so both should sit on a bar for it to land on the beat.
+- The next track's pre-fade-in doesn't start while looping. The fade-in-ended event (which preloads and can auto-generate) isn't raised again on each time round.
+- It switches off by itself when the current track changes, on **Fade Now**, and on **Next** (skip to end). **Skip to fade-out** keeps it on, so the loop point can be heard.
+- Switch it off and the next time the track reaches its fade-out it mixes into the next track as normal.
+- Code: `Playback.LoopTrack` / `LoopCurrentTrack`, `BassPlayer.LoopTrack`, `ShufflerApplication.IsTrackLooping` / `SetTrackLooping`, `PlayerDetails.btnLoop`. The Mixer waveform strip shows `looping: no mix` instead of the mix countdown.
+
 ---
 
 ## 5. Manual mix mode

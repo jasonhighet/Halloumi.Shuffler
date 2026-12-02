@@ -17,7 +17,8 @@ namespace Halloumi.Shuffler.Forms
     ///     The slots strip (docs/loop-stems.md, "Loop slots (step 4)"): the track's four loop slots. Use Selected
     ///     puts the loop chosen in the list into a slot and renders it over the whole track; the slot is saved
     ///     straight away. Listen auditions it, Remove empties it, Re-render renders it again (after the beat map
-    ///     changes), and Extra slots can be moved a semitone at a time.
+    ///     changes; Re-render Out of Date does every slot that needs it), and Extra slots can be moved a semitone
+    ///     at a time. Rendering closes and reopens the track's renders, so loops brought in on the dub area drop out.
     /// </summary>
     public sealed partial class FrmFindLoops
     {
@@ -59,7 +60,11 @@ namespace Halloumi.Shuffler.Forms
             _lstLoops.ContextMenuStrip = menu;
 
             // the beat map may have been edited in Shuffler Details meanwhile
-            Activated += (sender, e) => UpdateSlotBoxes();
+            Activated += (sender, e) =>
+            {
+                ReadMap();
+                UpdateSlotBoxes();
+            };
 
             return panel;
         }
@@ -73,7 +78,7 @@ namespace Halloumi.Shuffler.Forms
         private void UpdateSlotBoxes()
         {
             if (_slotBoxes.Count == 0) return;
-            var map = _trackWave.PeekLoopTempoMap();
+            var map = _map;
 
             foreach (var type in LoopSlots.AllTypes)
             {
@@ -102,6 +107,29 @@ namespace Halloumi.Shuffler.Forms
                 box.Rerender.Enabled = slot != null && !rendering;
                 box.Down.Enabled = box.Up.Enabled = slot != null && !rendering;
             }
+
+            _btnRerenderAll.Enabled = _renderingSlots.Count == 0 && OutOfDateSlots().Count > 0;
+        }
+
+        /// <summary>The slots whose render is missing or was made against an older beat map.</summary>
+        private List<LoopSlot> OutOfDateSlots()
+        {
+            if (_map == null) return new List<LoopSlot>();
+            return _slots.Values.OrderBy(x => x.Type)
+                .Where(x => _application.GetLoopSlotRenderProblem(_trackFile, x, _map) != "")
+                .ToList();
+        }
+
+        /// <summary>Renders every out-of-date slot again against the saved beat map, one after another.</summary>
+        private void RerenderOutOfDate()
+        {
+            var queue = new Queue<LoopSlot>(OutOfDateSlots().Select(x => x.Clone()));
+            Action next = null;
+            next = () =>
+            {
+                if (queue.Count > 0 && !IsDisposed) RenderSlot(queue.Dequeue(), next);
+            };
+            next();
         }
 
         /// <summary>The loop selected in the list goes into a slot, and is rendered over the whole track.</summary>
@@ -167,11 +195,15 @@ namespace Halloumi.Shuffler.Forms
             if (_slots.TryGetValue(type, out slot)) StartLoop(slot.ToSource());
         }
 
-        /// <summary>Renders a slot over the whole track, off the UI thread; saves it when that's done.</summary>
-        private void RenderSlot(LoopSlot slot)
+        /// <summary>Renders a slot over the whole track, off the UI thread; saves it when that's done, then <paramref name="then" />.</summary>
+        private void RenderSlot(LoopSlot slot, Action then = null)
         {
-            var map = _trackWave.GetLoopTempoMap();
-            if (map == null) return;
+            var map = _map;
+            if (map == null)
+            {
+                _lblStatus.Text = NoMapText;
+                return;
+            }
 
             var type = slot.Type;
             var mapCopy = map.Clone();
@@ -201,6 +233,7 @@ namespace Halloumi.Shuffler.Forms
                     _lblStatus.Text = System.IO.Path.GetFileName(slot.File) + " is in " + slot.Name + ".";
                 }
                 UpdateSlotBoxes();
+                if (!failed) then?.Invoke();
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 

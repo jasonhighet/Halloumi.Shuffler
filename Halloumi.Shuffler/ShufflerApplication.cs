@@ -661,6 +661,21 @@ namespace Halloumi.Shuffler
 
         public void Play() => BassPlayer.Play();
 
+        /// <summary>
+        ///     True while the current track loops from its fade-out back to its fade-in (full volume, no mix).
+        ///     Switches off by itself when the track changes, on "fade now" and on skipping to the end.
+        /// </summary>
+        public bool IsTrackLooping => BassPlayer.LoopTrack;
+
+        public void SetTrackLooping(bool loop) => BassPlayer.LoopTrack = loop;
+
+        /// <summary>Raised when the current track's loop is switched on or off; may arrive on a worker thread.</summary>
+        public event EventHandler OnTrackLoopingChanged
+        {
+            add { BassPlayer.OnLoopTrackChanged += value; }
+            remove { BassPlayer.OnLoopTrackChanged -= value; }
+        }
+
         // ── Mixer waveform overview (docs/mixer-waveform.md) ─────────────────
 
         private const int WaveformPeaksCacheSize = 6;
@@ -1520,6 +1535,44 @@ namespace Halloumi.Shuffler
             if (!File.Exists(file)) return "not rendered";
             return slot.RenderedMap == LoopSlots.MapStamp(map) ? "" : "out of date (the beat map has changed)";
         }
+
+        /// <summary>
+        ///     The beat map a track's loops are found and rendered against: its saved one (bar markers set in
+        ///     Shuffler Details), or, without one, a steady tempo assumed from its fades (<paramref name="assumed" />),
+        ///     which needs the track loaded in the mixer. Null if there's neither.
+        /// </summary>
+        public TempoMap GetLoopTempoMap(string filename, out bool assumed)
+        {
+            assumed = false;
+            var track = GetTrackOrLoadNonLibrary(filename);
+            if (track == null) return null;
+
+            var saved = ExtendedAttributesHelper.GetTempoMap(track.Description);
+            if (saved != null) return saved;
+
+            var loaded = new[] { BassPlayer.CurrentTrack, BassPlayer.NextTrack, BassPlayer.PreviousTrack }
+                .FirstOrDefault(x => x != null && x.IsAudioLoaded() &&
+                                     string.Equals(x.Filename, filename, StringComparison.OrdinalIgnoreCase));
+            var map = LoopSlots.AssumeSteadyTempo(loaded);
+            assumed = map != null;
+            return map;
+        }
+
+        /// <summary>The current track's file, whether it's playing and where, for the Find Loops window; null without one.</summary>
+        public LoopAuditionTrack GetLoopAuditionTrack() => BassPlayer.GetLoopAuditionTrack();
+
+        /// <summary>
+        ///     Mixes rendered pieces of loop into the current track, if it's this file (null or none takes them out).
+        ///     They're taken out by themselves when the current track changes.
+        /// </summary>
+        public void SetLoopAudition(string filename, RenderedLoop[] pieces, float level)
+        {
+            var current = BassPlayer.CurrentTrack;
+            var isCurrent = current != null && string.Equals(current.Filename, filename, StringComparison.OrdinalIgnoreCase);
+            BassPlayer.SetLoopAudition(isCurrent ? pieces : null, level);
+        }
+
+        public void SetLoopAuditionLevel(float level) => BassPlayer.SetLoopAuditionLevel(level);
 
         /// <summary>
         ///     Renders some bars of a loop onto a track's tempo map, for auditioning (docs/loop-stems.md, "Rendering").

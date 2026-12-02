@@ -281,6 +281,11 @@ namespace Halloumi.Shuffler.AudioEngine.Midi
                 if (IsControlOn(midiValue, controlMapping))
                     _bassPlayer.LoopFadeInForever = !_bassPlayer.LoopFadeInForever;
             }
+            else if (controlMapping.CommandName == "LoopTrack")
+            {
+                if (IsControlOn(midiValue, controlMapping))
+                    _bassPlayer.LoopTrack = !_bassPlayer.LoopTrack;
+            }
             else if (controlMapping.CommandName == "JumpBack")
             {
                 if (IsControlOn(midiValue, controlMapping))

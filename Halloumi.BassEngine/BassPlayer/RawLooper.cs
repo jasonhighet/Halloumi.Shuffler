@@ -8,8 +8,8 @@ using Halloumi.Shuffler.AudioEngine.Models;
 namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 {
     /// <summary>
-    ///     Loops a section of a track on its own mixer, separate from the track slots. Used for
-    ///     auditioning loops and samples.
+    ///     Loops a section of a track on its own mixer, separate from the track slots. Used for Shuffler Details
+    ///     and auditioning samples.
     /// </summary>
     internal class RawLooper
     {
@@ -17,7 +17,6 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         private readonly TrackLoader _loader;
         private readonly SyncDispatcher _syncs;
         private BeatClicker _clicker;
-        private LoopPreview _preview;
 
         public RawLooper(MixingDesk desk, TrackLoader loader, SyncDispatcher syncs)
         {
@@ -66,7 +65,6 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         {
             if (Track == null) return;
             SetClicks(null);
-            SetPreview(null, 0);
             _loader.Unload(Track);
             Track = null;
         }
@@ -172,29 +170,6 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
             if (_clicker == null) _clicker = new BeatClicker(Track.SourceChannelId, map.Clone());
             else _clicker.Map = map.Clone();
-        }
-
-        /// <summary>
-        ///     Mixes a rendered piece of loop into the track where it belongs (auditioning loops, docs/loop-stems.md).
-        ///     Null stops it.
-        /// </summary>
-        public void SetPreview(Loops.RenderedLoop loop, float level)
-        {
-            if (loop == null || Track == null)
-            {
-                _preview?.Dispose();
-                _preview = null;
-                return;
-            }
-
-            if (_preview == null) _preview = new LoopPreview(Track.SourceChannelId);
-            _preview.Level = level;
-            _preview.Loop = loop;
-        }
-
-        public void SetPreviewLevel(float level)
-        {
-            if (_preview != null) _preview.Level = level;
         }
 
         private static void SetSyncs(Track track)

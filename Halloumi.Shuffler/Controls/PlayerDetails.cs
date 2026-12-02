@@ -58,6 +58,7 @@ namespace Halloumi.Shuffler.Controls
             btnPrevious.Click += btnPrevious_Click;
             btnSkipToEnd.Click += btnSkipToEnd_Click;
             btnNext.Click += btnNext_Click;
+            btnLoop.Click += btnLoop_Click;
             sldVolume.Scrolled += sldVolume_Slid;
 
             btnRankExcellent.Click += (s, e) => RankButton_Click(5);
@@ -138,6 +139,34 @@ namespace Halloumi.Shuffler.Controls
 
             BassPlayer.OnVolumeChanged += BassPlayer_OnVolumeChanged;
             application.OnMixRankChanged += Application_OnMixRankChanged;
+            application.OnTrackLoopingChanged += Application_OnTrackLoopingChanged;
+            ShowLoopState();
+        }
+
+        /// <summary>
+        ///     Loop on or off: the current track goes from its fade-out back to its fade-in instead of mixing.
+        /// </summary>
+        private void btnLoop_Click(object sender, EventArgs e)
+        {
+            _application.SetTrackLooping(!_application.IsTrackLooping);
+        }
+
+        private void Application_OnTrackLoopingChanged(object sender, EventArgs e)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired) BeginInvoke(new MethodInvoker(ShowLoopState));
+            else ShowLoopState();
+        }
+
+        /// <summary>
+        ///     Lights the Loop button while the track is looping (switched by the button, MIDI, or by itself off).
+        /// </summary>
+        private void ShowLoopState()
+        {
+            var isOn = _application != null && _application.IsTrackLooping;
+            btnLoop.StateNormal.Back.Color1 = isOn ? _volumeColor1 : Color.Empty;
+            btnLoop.StateNormal.Back.Color2 = isOn ? _volumeColor2 : Color.Empty;
+            btnLoop.Values.Text = isOn ? "Looping" : "Loop";
         }
 
         private void Application_OnMixRankChanged(object sender, MixRankChangedEventArgs e)
@@ -486,6 +515,7 @@ namespace Halloumi.Shuffler.Controls
         {
             SetThemeState();
             UpdateRankHighlight();
+            ShowLoopState();
         }
 
         /// <summary>

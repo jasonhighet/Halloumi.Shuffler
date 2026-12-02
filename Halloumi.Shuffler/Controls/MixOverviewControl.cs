@@ -418,8 +418,16 @@ namespace Halloumi.Shuffler.Controls
             var parts = new List<string>();
             var color = LabelColor;
 
-            var mixIn = GetMixInText(overview);
-            if (mixIn != null) parts.Add(mixIn);
+            if (overview.IsLooping)
+            {
+                parts.Add("looping: no mix");
+                color = WarningLabelColor;
+            }
+            else
+            {
+                var mixIn = GetMixInText(overview);
+                if (mixIn != null) parts.Add(mixIn);
+            }
 
             if (overview.IsManualMixMode && overview.HasUnsavedMoves)
             {

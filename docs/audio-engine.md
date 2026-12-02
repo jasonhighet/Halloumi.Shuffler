@@ -46,6 +46,7 @@ These set the fades a track gets when it has no saved fade points (they are held
 | `LimitSongLength` | false | Truncate tracks to `MaxSongLength` |
 | `MaxSongLength` | 5 min | Maximum track duration when limiting |
 | `LoopFadeInForever` | false | Loop the fade-in section indefinitely |
+| `LoopTrack` | false | Loop the current track from its fade-out back to its fade-in at full volume, instead of mixing (`OnLoopTrackChanged`). See [workflows.md](workflows.md#looping-the-current-track) |
 
 The default fade volumes (fade-in 50 % → 100 %, fade-out 80 % → 0 %) are fixed in `FadeDefaults`.
 

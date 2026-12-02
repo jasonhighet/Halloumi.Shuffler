@@ -255,6 +255,17 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         /// <summary>Opens a track's loop renders again on every loaded copy (after rendering or removing one).</summary>
         public void ReloadLoops(string artist, string title) => _loops.Reload(artist, title);
 
+        /// <summary>Where the current track is, for auditioning loops over it (Find Loops); null without one.</summary>
+        public Loops.LoopAuditionTrack GetLoopAuditionTrack() => _loops.GetAuditionTrack();
+
+        /// <summary>
+        ///     Mixes rendered pieces of loop into the current track where they belong (Find Loops). Null or none
+        ///     takes them out; so does the current track changing.
+        /// </summary>
+        public void SetLoopAudition(Loops.RenderedLoop[] pieces, float level) => _loops.SetAudition(pieces, level);
+
+        public void SetLoopAuditionLevel(float level) => _loops.SetAuditionLevel(level);
+
         /// <summary>The dub delay's length in notes (0.25 = a quarter note; 0 = bypassed).</summary>
         public decimal DubDelayNotes
         {
@@ -326,6 +337,23 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         {
             get { return _playback.LoopFadeInForever; }
             set { _playback.LoopFadeInForever = value; }
+        }
+
+        /// <summary>
+        ///     If true, the current track loops from its fade-out back to its fade-in, at full volume, instead of
+        ///     mixing into the next track.
+        /// </summary>
+        public bool LoopTrack
+        {
+            get { return _playback.LoopTrack; }
+            set { _playback.LoopTrack = value; }
+        }
+
+        /// <summary>Raised when <see cref="LoopTrack" /> changes; may arrive on a worker thread.</summary>
+        public event EventHandler OnLoopTrackChanged
+        {
+            add { _playback.LoopTrackChanged += value; }
+            remove { _playback.LoopTrackChanged -= value; }
         }
 
         // ---------- fades ----------
@@ -609,9 +637,5 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public void StopRawLoop() => _rawLooper.Stop();
 
         public void SetRawLoopClicks(Mixing.TempoMap map) => _rawLooper.SetClicks(map);
-
-        public void SetRawLoopPreview(Loops.RenderedLoop loop, float level) => _rawLooper.SetPreview(loop, level);
-
-        public void SetRawLoopPreviewLevel(float level) => _rawLooper.SetPreviewLevel(level);
     }
 }
