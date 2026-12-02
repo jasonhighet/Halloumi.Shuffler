@@ -68,6 +68,24 @@ The default fade volumes (fade-in 50 % → 100 %, fade-out 80 % → 0 %) are fix
 
 `Volume` — decimal 0–100. Affects the main output level. Separate from individual track fade curves.
 
+### Output device: Windows or ASIO
+
+The main (speaker) output plays either to the default Windows device or straight to an ASIO driver, such as the Focusrite's. Through Windows, the Focusrite added about 2 seconds of delay; through its ASIO driver the delay is the ASIO buffer (about 12 ms at 512 samples). The monitor output is not affected: it still goes to a Windows device.
+
+It is chosen on the Settings screen (**Output**, **ASIO Outputs**, **ASIO Buffer**) and takes effect when Shuffler restarts. `ShufflerApplication` copies the settings into `AudioEngineHelper.AsioDriver`, `AsioFirstChannel` and `AsioBufferSamples` before creating `BassPlayer`.
+
+How it works (`Halloumi.BassEngine/Helpers/AsioOutput.cs`, `SpeakerOutputChannel.StartAsio`):
+- BASS still starts the Windows devices as before. With ASIO, the speaker output is created as a **decode** mixer instead of one BASS plays. `AsioOutput.Start` opens the driver (`bassasio.dll`, `BASS_ASIO_THREAD`), joins the chosen pair of outputs, sets them to float at 44.1 kHz, and starts it with the chosen buffer size.
+- The driver's thread calls `AsioOutput.Fill` for every buffer, which pulls it from the speaker output with `BASS_ChannelGetData`. **That thread is now the mixer thread.** Everything mixed into the output, mixer-time syncs and DSPs (plug-ins, `MonoDownmix`, `OutputTap`) runs on it. The rules in [Threads and locking](#threads-and-locking) are unchanged, but matter more.
+- The driver is asked for 44.1 kHz (`BASS_ASIO_SetRate`). If it is fixed at another rate, the channel's rate makes BASS ASIO resample.
+- Buffer size: `BASS_ASIO_Start` is given the allowed size nearest the setting. The Settings screen lists only sizes the driver allows (powers of two for most drivers; only its control-panel size if it decides). **ASIO Panel...** opens the driver's own panel.
+- Volume: a decode channel's `BASS_ATTRIB_VOL` does nothing, so `SpeakerOutputChannel.SetVolume` also sets the ASIO output pair's volume. As on Windows, that comes after the meters' copy.
+- Meters and visuals read `OutputTap` as before; its delay is the driver's output latency (`BASS_ASIO_GetLatency`) instead of BASS's buffer.
+- Fallback: if the driver isn't installed or won't start (the interface is unplugged, or another program has it), the output goes to Windows and `AudioEngineHelper.OutputProblem` says why. It is shown with the start-up warnings and in Audio Diagnostics.
+- `AudioEngineHelper.StopAudioEngine` stops the driver before `BASS_Free`, because the driver's thread reads the speaker output.
+
+**Clicks and the buffer size.** With a 200 ms Windows buffer a short stall is hidden. With ASIO, each buffer must be mixed before the last one finishes playing. `AsioOutput.Fill` times itself without locking or allocating, and Audio Diagnostics reports buffers that took over half their length (close calls) and over their whole length (clicks). If there are any, pick a bigger ASIO buffer. If there are none over a busy stretch, a smaller one may work. Each machine keeps its own setting.
+
 ### Mono output
 
 `Mono` — bool. When true, the speaker and monitor outputs each get a `MonoDownmix` DSP that averages left and right into both channels. On `SpeakerOutputChannel` it runs at the lowest priority, after any VST or WinAmp plug-ins on the main output, so they still receive stereo. On `MonitorOutputChannel` it runs just before the `DSP_StreamCopy` (priority -1000) that sends the mix to the headphone device. Toggled from **Options → Play In Mono** and saved as the `Mono` setting.
@@ -277,7 +295,8 @@ Details, design and test results: [stems.md](stems.md).
 `AudioDiagnostics.cs`, reached through `BassPlayer.CaptureDiagnostics(ms)` and `ShufflerApplication.CaptureAudioDiagnostics()`. In the app: **Help > Audio Diagnostics** (Ctrl+Shift+D). Press it while a glitch (such as clicking) is happening.
 
 It watches the speaker output for 3 seconds, then lists:
-- **Output buffer**: minimum and average buffered audio, how often it was below 30 ms, and any stalled readings. Also BASS CPU and the garbage collections during the window. A buffer that runs low means dropouts (the audio thread isn't keeping up). A buffer that stays full means the glitch is in the audio itself.
+- **Output buffer** (Windows output): minimum and average buffered audio, how often it was below 30 ms, and any stalled readings. Also BASS CPU and the garbage collections during the window. A buffer that runs low means dropouts (the audio thread isn't keeping up). A buffer that stays full means the glitch is in the audio itself.
+- **ASIO output** (instead, when playing through ASIO): the driver, output pair, buffer size and latency, how many buffers were mixed, the slowest, and how many took over half or over all of the buffer's length. Also ASIO CPU and garbage collections. A buffer that took longer than it lasts is a click: choose a bigger ASIO buffer. If the output fell back to Windows, the notes say why.
 - **Streams**: every track slot and every other track with audio loaded. For each: whether it is actually playing in its mixer (`BASS_Mixer_ChannelIsActive`), its volume, tempo, position and end loop. Also any samples that are playing.
 - **Mixers and plug-ins**: mixer volumes (including whether the track FX send is open) and the loaded VST and WinAmp plug-ins.
 - **Process**: memory, GDI objects and handles.

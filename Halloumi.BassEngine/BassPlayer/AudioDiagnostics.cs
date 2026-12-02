@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -76,6 +76,15 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         private void AppendOutputSampling(StringBuilder report, List<string> notes, int sampleMilliseconds)
         {
+            if (AudioEngineHelper.OutputProblem != null)
+                notes.Add(AudioEngineHelper.OutputProblem);
+
+            if (_desk.SpeakerOutput.IsAsio)
+            {
+                AppendAsioSampling(report, notes, sampleMilliseconds);
+                return;
+            }
+
             var output = _desk.SpeakerOutput.ChannelId;
             var gcBefore = GcCounts();
 
@@ -131,6 +140,61 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             if (maxCpu > 60)
                 notes.Add("BASS CPU peaked at " + Percent(maxCpu) + " of the update period: the mixing (tracks, "
                           + "tempo, plug-ins) is close to taking longer than real time.");
+        }
+
+        /// <summary>
+        ///     Under ASIO there is no buffer to watch filling up: the driver asks for each buffer when it needs it.
+        ///     What matters is whether each request is answered in time, so the driver's callbacks are timed.
+        /// </summary>
+        private static void AppendAsioSampling(StringBuilder report, List<string> notes, int sampleMilliseconds)
+        {
+            var gcBefore = GcCounts();
+            AsioOutput.ResetTiming();
+
+            var maxCpu = 0F;
+            var totalCpu = 0D;
+            var samples = 0;
+
+            var stopwatch = Stopwatch.StartNew();
+            while (stopwatch.ElapsedMilliseconds < sampleMilliseconds)
+            {
+                var cpu = AsioOutput.GetCpu();
+                maxCpu = Math.Max(maxCpu, cpu);
+                totalCpu += cpu;
+                samples++;
+                Thread.Sleep(SampleIntervalMilliseconds);
+            }
+
+            var timing = AsioOutput.GetTiming();
+            var gcAfter = GcCounts();
+            if (samples == 0) samples = 1;
+
+            report.AppendLine("ASIO output, watched for " + Seconds(sampleMilliseconds / 1000D) + ":");
+            report.AppendLine("  driver \"" + AsioOutput.DriverName + "\", " + AsioOutput.OutputPairName);
+            report.AppendLine("  buffer " + AsioOutput.BufferSamples + " samples (" + Ms(timing.BufferMilliseconds / 1000)
+                              + ") at " + AsioOutput.DeviceRate.ToString("0", CultureInfo.InvariantCulture)
+                              + " Hz, output latency " + Ms(AsioOutput.GetLatencyMilliseconds() / 1000));
+            report.AppendLine("  buffers mixed: " + timing.Callbacks + ", slowest " + Ms(timing.MaxCallbackMilliseconds / 1000)
+                              + "; over half the buffer: " + timing.SlowCallbacks
+                              + ", over the whole buffer: " + timing.LateCallbacks);
+            report.AppendLine("  ASIO CPU: average " + Percent(totalCpu / samples) + ", max " + Percent(maxCpu));
+            report.AppendLine("  garbage collections meanwhile: gen0 " + (gcAfter[0] - gcBefore[0])
+                              + ", gen1 " + (gcAfter[1] - gcBefore[1]) + ", gen2 " + (gcAfter[2] - gcBefore[2]));
+            report.AppendLine();
+
+            if (timing.LateCallbacks > 0)
+                notes.Add(timing.LateCallbacks + " buffer(s) took longer to mix than they last: each is a click. "
+                          + "Choose a bigger ASIO buffer on the Settings screen.");
+            else if (timing.SlowCallbacks > 0)
+                notes.Add(timing.SlowCallbacks + " buffer(s) took over half their length to mix: close to clicking. "
+                          + "A bigger ASIO buffer gives more room.");
+            else
+                notes.Add("Every ASIO buffer was mixed in good time, so clicks are in the audio itself (something "
+                          + "playing or processing that shouldn't be), not dropouts. A smaller buffer may be possible.");
+
+            if (timing.Callbacks == 0)
+                notes.Add("The ASIO driver asked for no audio while watching: it may have stopped (unplugged, or its "
+                          + "settings changed in its control panel). Restart Shuffler.");
         }
 
         private static int[] GcCounts()
@@ -250,7 +314,9 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
             report.AppendLine("  Sampler: " + Volume(_desk.SamplerMixer));
             report.AppendLine("  Raw loop: " + Volume(_desk.RawLoopMixer));
             report.AppendLine("  Speaker output: " + Volume(_desk.SpeakerOutput)
-                              + ", " + Bass.BASS_ChannelIsActive(_desk.SpeakerOutput.ChannelId)
+                              + ", " + (_desk.SpeakerOutput.IsAsio
+                                  ? "ASIO"
+                                  : Bass.BASS_ChannelIsActive(_desk.SpeakerOutput.ChannelId).ToString())
                               + (_desk.Mono ? ", mono" : ""));
             report.AppendLine();
 

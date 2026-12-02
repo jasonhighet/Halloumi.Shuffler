@@ -177,7 +177,7 @@ namespace Halloumi.Shuffler.Forms
 
             if (_application.StartupWarnings.Count > 0)
             {
-                var message = "The following data files were not found at startup:\n\n"
+                var message = "Shuffler started with these problems:\n\n"
                               + string.Join("\n\n", _application.StartupWarnings);
                 MessageBox.Show(message, "Startup Warnings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }

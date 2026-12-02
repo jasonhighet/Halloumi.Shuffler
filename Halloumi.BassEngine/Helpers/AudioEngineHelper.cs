@@ -44,6 +44,31 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
         private static int _outputBufferMilliseconds = 200;
 
         /// <summary>
+        ///     The ASIO driver to play the main output through, as <see cref="AsioOutput.GetDriverNames" /> lists it.
+        ///     Empty plays it to the default Windows device. Set before the engine starts (the Output setting; takes
+        ///     effect on restart). If the driver won't start, the Windows device is used and
+        ///     <see cref="OutputProblem" /> says why.
+        /// </summary>
+        public static string AsioDriver { get; set; } = "";
+
+        /// <summary>
+        ///     The left output of the ASIO output pair (0 = outputs 1 and 2).
+        /// </summary>
+        public static int AsioFirstChannel { get; set; }
+
+        /// <summary>
+        ///     The ASIO buffer size wanted, in samples; the nearest size the driver allows is used. 0 = the driver's
+        ///     own size.
+        /// </summary>
+        public static int AsioBufferSamples { get; set; } = 512;
+
+        /// <summary>
+        ///     Why the main output isn't on the ASIO driver it was set to (it fell back to Windows); null if it is,
+        ///     or none was set.
+        /// </summary>
+        public static string OutputProblem { get; internal set; }
+
+        /// <summary>
         ///     Initializes the Bass audio engine.
         /// </summary>
         public static void StartAudioEngine(IntPtr windowHandle)
@@ -87,6 +112,9 @@ namespace Halloumi.Shuffler.AudioEngine.Helpers
         public static void StopAudioEngine()
         {
             if (!_engineStarted) return;
+
+            // the driver's thread pulls from the speaker output, which BASS_Free is about to free
+            AsioOutput.Stop();
 
             Bass.BASS_Stop();
             Bass.BASS_Free();

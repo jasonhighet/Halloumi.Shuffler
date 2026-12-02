@@ -71,7 +71,7 @@ These files legitimately bypass `ShufflerApplication` and should not be "fixed":
 
 | File | Why it's accepted |
 |---|---|
-| `frmSettings.cs` | IS the settings editor; reads/writes `Settings.Default` directly |
+| `frmSettings.cs` | IS the settings editor; reads/writes `Settings.Default` directly, and lists ASIO drivers through `AsioOutput` (it opens before `ShufflerApplication` exists on first run) |
 | `frmPluginSettings.cs` | VST/WinAmp plugin configuration requires direct `BassPlayer` plugin slot manipulation; too intertwined to safely abstract |
 | `frmMain.cs` | UI layout state only (`FormStateSettings`, `MinimizeToTray`, `VisualsShown`) — no domain significance |
 | `Program.cs` | Start-up validation runs before `ShufflerApplication` is instantiated |
@@ -95,7 +95,7 @@ These files legitimately bypass `ShufflerApplication` and should not be "fixed":
 | `Sampler` | Samples on the sampler mixer |
 | `AutomationPlayer` | Playing back, saving, clearing and removing track FX and sample triggers |
 | `RawLooper` | Looping a section of a track on its own mixer |
-| `AudioDiagnostics` | Read-only glitch report (output buffer level, BASS CPU, what is playing); Help > Audio Diagnostics, Ctrl+Shift+D |
+| `AudioDiagnostics` | Read-only glitch report (output buffer level or ASIO buffer timing, CPU, what is playing); Help > Audio Diagnostics, Ctrl+Shift+D |
 | `StemPlayer` | Dub mode: the current track's dub channels (vocals, drums, bass, other), dropped in and out, with throws/pushes to the dub delay and reverb sends. Each track's stems are mixed into its own audio by a `StemSet` DSP (`Halloumi.BassEngine/Stems/`). See docs/stems.md |
 | `LoopPlayer` | Dub mode's loop channels (Perc 1, Perc 2, Extra 1, Extra 2): the current track's rendered loop slots, brought in and out, pushed (Perc) or thrown (Extra) to the dub delay, sent to the reverb. Kept separate from the stems: each track's loops are added to its audio by a `LoopSet` DSP (`Halloumi.BassEngine/Loops/`), with their own pair of sends. See docs/loop-stems.md |
 | `RawLooper` (audition extras) | The click track (`BeatClicker`) and loop auditioning (`LoopPreview`) are DSPs on the raw loop track's file stream, for Shuffler Details |
@@ -115,6 +115,8 @@ Current track's loops (LoopSet DSP)  ──► LoopDelaySend / LoopReverbSend �
 Samples  ──► SamplerMixer ──► splitter ──► SpeakerOutput / MonitorOutput
 RawLoop  ──► RawLoopMixer ──► splitter ──► SpeakerOutput / MonitorOutput
 ```
+
+`SpeakerOutput` plays to the default Windows device, or, when an ASIO driver is set (Settings > Output), is a decode channel the driver's thread pulls from (`Helpers/AsioOutput.cs`); that thread is then the mixer thread. `MonitorOutput` always goes to a Windows device. See docs/audio-engine.md → "Output device: Windows or ASIO".
 
 Both tracks in a crossfade are on `TrackMixer`, so anything that must affect one track only goes on that track's own stream, not on a mixer.
 

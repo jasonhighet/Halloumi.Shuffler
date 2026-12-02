@@ -18,6 +18,9 @@ namespace Halloumi.Shuffler.Forms
             StemsFolder = "";
             StemPreset = StemPreset.General;
             OutputBufferMilliseconds = 200;
+            AsioDriver = "";
+            AsioFirstChannel = 0;
+            AsioBufferSamples = 512;
             ShufflerFolder = "";
             WaPluginsFolder = "";
             VstPluginsFolder = "";
@@ -111,6 +114,21 @@ namespace Halloumi.Shuffler.Forms
         ///     busy machine can crackle. Takes effect when Shuffler restarts.
         /// </summary>
         public int OutputBufferMilliseconds { get; set; }
+
+        /// <summary>
+        ///     The ASIO driver the main output plays through (an audio interface's, such as the Focusrite's). Empty
+        ///     plays to the default Windows device. Takes effect when Shuffler restarts; if the driver is missing then,
+        ///     the Windows device is used.
+        /// </summary>
+        public string AsioDriver { get; set; }
+
+        /// <summary>The left output of the ASIO output pair (0 = outputs 1 and 2).</summary>
+        public int AsioFirstChannel { get; set; }
+
+        /// <summary>
+        ///     The ASIO buffer size in samples. Smaller responds sooner; bigger leaves more room before a click.
+        /// </summary>
+        public int AsioBufferSamples { get; set; }
 
         public string ShufflerFolder { get; set; }
 

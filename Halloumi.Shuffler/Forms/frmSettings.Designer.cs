@@ -67,6 +67,13 @@
             this.txtStemsFolder = new Halloumi.Common.Windows.Controls.TextBox();
             this.lblOutputBuffer = new Halloumi.Common.Windows.Controls.Label();
             this.cmbOutputBuffer = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
+            this.lblOutput = new Halloumi.Common.Windows.Controls.Label();
+            this.cmbOutput = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
+            this.lblAsioOutputs = new Halloumi.Common.Windows.Controls.Label();
+            this.cmbAsioOutputs = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
+            this.lblAsioBuffer = new Halloumi.Common.Windows.Controls.Label();
+            this.cmbAsioBuffer = new ComponentFactory.Krypton.Toolkit.KryptonComboBox();
+            this.btnAsioPanel = new Halloumi.Common.Windows.Controls.Button();
             fsbWinampPluginFolder = new Halloumi.Common.Windows.Controls.FolderSelectButton();
             fsbAnalogXScratchFolder = new Halloumi.Common.Windows.Controls.FolderSelectButton();
             fsbKeyFinderFolder = new Halloumi.Common.Windows.Controls.FolderSelectButton();
@@ -78,6 +85,9 @@
             ((System.ComponentModel.ISupportInitialize)(this.kryptonComboBox1)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.kryptonComboBox2)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbOutputBuffer)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbOutput)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbAsioOutputs)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbAsioBuffer)).BeginInit();
             this.pnlMain.SuspendLayout();
             this.tblMain.SuspendLayout();
             this.SuspendLayout();
@@ -165,6 +175,7 @@
             this.flpButtons.BackColor = System.Drawing.Color.Transparent;
             this.flpButtons.Controls.Add(this.btnCancel);
             this.flpButtons.Controls.Add(this.btnOK);
+            this.flpButtons.Controls.Add(this.btnAsioPanel);
             this.flpButtons.Dock = System.Windows.Forms.DockStyle.Bottom;
             this.flpButtons.FlowDirection = System.Windows.Forms.FlowDirection.RightToLeft;
             this.flpButtons.Location = new System.Drawing.Point(0, 1);
@@ -194,11 +205,21 @@
             this.btnOK.TabIndex = 5;
             this.btnOK.Text = "OK";
             this.btnOK.Click += new System.EventHandler(this.btnOK_Click);
+            //
+            // btnAsioPanel
+            //
+            this.btnAsioPanel.Location = new System.Drawing.Point(268, 7);
+            this.btnAsioPanel.Margin = new System.Windows.Forms.Padding(5);
+            this.btnAsioPanel.Name = "btnAsioPanel";
+            this.btnAsioPanel.Size = new System.Drawing.Size(156, 38);
+            this.btnAsioPanel.TabIndex = 7;
+            this.btnAsioPanel.Text = "ASIO Panel...";
+            this.btnAsioPanel.Click += new System.EventHandler(this.btnAsioPanel_Click);
             // 
             // linLine
             // 
             this.linLine.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.linLine.Location = new System.Drawing.Point(0, 498);
+            this.linLine.Location = new System.Drawing.Point(0, 654);
             this.linLine.Margin = new System.Windows.Forms.Padding(4);
             this.linLine.Name = "linLine";
             this.linLine.Size = new System.Drawing.Size(695, 2);
@@ -209,7 +230,7 @@
             this.pnlButtons.BackColor = System.Drawing.SystemColors.Control;
             this.pnlButtons.Controls.Add(this.flpButtons);
             this.pnlButtons.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.pnlButtons.Location = new System.Drawing.Point(0, 500);
+            this.pnlButtons.Location = new System.Drawing.Point(0, 656);
             this.pnlButtons.Margin = new System.Windows.Forms.Padding(4);
             this.pnlButtons.Name = "pnlButtons";
             this.pnlButtons.Size = new System.Drawing.Size(695, 53);
@@ -275,7 +296,7 @@
             this.pnlMain.Margin = new System.Windows.Forms.Padding(4);
             this.pnlMain.Name = "pnlMain";
             this.pnlMain.Padding = new System.Windows.Forms.Padding(13, 12, 13, 12);
-            this.pnlMain.Size = new System.Drawing.Size(695, 498);
+            this.pnlMain.Size = new System.Drawing.Size(695, 654);
             this.pnlMain.Style = Halloumi.Common.Windows.Controls.PanelStyle.Content;
             this.pnlMain.TabIndex = 35;
             // 
@@ -309,23 +330,32 @@
             this.tblMain.Controls.Add(this.lblStemsFolder, 0, 7);
             this.tblMain.Controls.Add(this.txtStemsFolder, 1, 7);
             this.tblMain.Controls.Add(fsbStemsFolder, 2, 7);
-            this.tblMain.Controls.Add(this.lblOutputBuffer, 0, 8);
-            this.tblMain.Controls.Add(this.cmbOutputBuffer, 1, 8);
+            this.tblMain.Controls.Add(this.lblOutput, 0, 8);
+            this.tblMain.Controls.Add(this.cmbOutput, 1, 8);
+            this.tblMain.Controls.Add(this.lblOutputBuffer, 0, 9);
+            this.tblMain.Controls.Add(this.cmbOutputBuffer, 1, 9);
+            this.tblMain.Controls.Add(this.lblAsioOutputs, 0, 10);
+            this.tblMain.Controls.Add(this.cmbAsioOutputs, 1, 10);
+            this.tblMain.Controls.Add(this.lblAsioBuffer, 0, 11);
+            this.tblMain.Controls.Add(this.cmbAsioBuffer, 1, 11);
             this.tblMain.Dock = System.Windows.Forms.DockStyle.Fill;
             this.tblMain.Location = new System.Drawing.Point(13, 12);
             this.tblMain.Margin = new System.Windows.Forms.Padding(4);
             this.tblMain.Name = "tblMain";
-            this.tblMain.RowCount = 9;
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 11.11F));
-            this.tblMain.Size = new System.Drawing.Size(669, 474);
+            this.tblMain.RowCount = 12;
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8.33F));
+            this.tblMain.Size = new System.Drawing.Size(669, 630);
             this.tblMain.TabIndex = 9;
             // 
             // label7
@@ -580,7 +610,7 @@
             this.lblOutputBuffer.Size = new System.Drawing.Size(230, 33);
             this.lblOutputBuffer.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
             this.lblOutputBuffer.TabIndex = 43;
-            this.lblOutputBuffer.Text = "Output Buffer (ms):";
+            this.lblOutputBuffer.Text = "Windows Buffer (ms):";
             //
             // cmbOutputBuffer
             //
@@ -592,6 +622,79 @@
             this.cmbOutputBuffer.Name = "cmbOutputBuffer";
             this.cmbOutputBuffer.Size = new System.Drawing.Size(120, 25);
             this.cmbOutputBuffer.TabIndex = 44;
+            //
+            // lblOutput
+            //
+            this.lblOutput.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblOutput.ForeColor = System.Drawing.Color.White;
+            this.lblOutput.Location = new System.Drawing.Point(4, 416);
+            this.lblOutput.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.lblOutput.Name = "lblOutput";
+            this.lblOutput.Padding = new System.Windows.Forms.Padding(0, 6, 0, 0);
+            this.lblOutput.Size = new System.Drawing.Size(230, 33);
+            this.lblOutput.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
+            this.lblOutput.TabIndex = 45;
+            this.lblOutput.Text = "Output:";
+            //
+            // cmbOutput
+            //
+            this.cmbOutput.Dock = System.Windows.Forms.DockStyle.Top;
+            this.cmbOutput.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbOutput.DropDownWidth = 400;
+            this.cmbOutput.Location = new System.Drawing.Point(195, 420);
+            this.cmbOutput.Margin = new System.Windows.Forms.Padding(4);
+            this.cmbOutput.Name = "cmbOutput";
+            this.cmbOutput.Size = new System.Drawing.Size(408, 25);
+            this.cmbOutput.TabIndex = 46;
+            this.cmbOutput.SelectedIndexChanged += new System.EventHandler(this.cmbOutput_SelectedIndexChanged);
+            //
+            // lblAsioOutputs
+            //
+            this.lblAsioOutputs.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblAsioOutputs.ForeColor = System.Drawing.Color.White;
+            this.lblAsioOutputs.Location = new System.Drawing.Point(4, 520);
+            this.lblAsioOutputs.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.lblAsioOutputs.Name = "lblAsioOutputs";
+            this.lblAsioOutputs.Padding = new System.Windows.Forms.Padding(0, 6, 0, 0);
+            this.lblAsioOutputs.Size = new System.Drawing.Size(230, 33);
+            this.lblAsioOutputs.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
+            this.lblAsioOutputs.TabIndex = 47;
+            this.lblAsioOutputs.Text = "ASIO Outputs:";
+            //
+            // cmbAsioOutputs
+            //
+            this.cmbAsioOutputs.Dock = System.Windows.Forms.DockStyle.Top;
+            this.cmbAsioOutputs.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbAsioOutputs.DropDownWidth = 400;
+            this.cmbAsioOutputs.Location = new System.Drawing.Point(195, 524);
+            this.cmbAsioOutputs.Margin = new System.Windows.Forms.Padding(4);
+            this.cmbAsioOutputs.Name = "cmbAsioOutputs";
+            this.cmbAsioOutputs.Size = new System.Drawing.Size(408, 25);
+            this.cmbAsioOutputs.TabIndex = 48;
+            //
+            // lblAsioBuffer
+            //
+            this.lblAsioBuffer.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblAsioBuffer.ForeColor = System.Drawing.Color.White;
+            this.lblAsioBuffer.Location = new System.Drawing.Point(4, 572);
+            this.lblAsioBuffer.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.lblAsioBuffer.Name = "lblAsioBuffer";
+            this.lblAsioBuffer.Padding = new System.Windows.Forms.Padding(0, 6, 0, 0);
+            this.lblAsioBuffer.Size = new System.Drawing.Size(230, 33);
+            this.lblAsioBuffer.Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption;
+            this.lblAsioBuffer.TabIndex = 49;
+            this.lblAsioBuffer.Text = "ASIO Buffer:";
+            //
+            // cmbAsioBuffer
+            //
+            this.cmbAsioBuffer.Dock = System.Windows.Forms.DockStyle.Top;
+            this.cmbAsioBuffer.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.cmbAsioBuffer.DropDownWidth = 400;
+            this.cmbAsioBuffer.Location = new System.Drawing.Point(195, 576);
+            this.cmbAsioBuffer.Margin = new System.Windows.Forms.Padding(4);
+            this.cmbAsioBuffer.Name = "cmbAsioBuffer";
+            this.cmbAsioBuffer.Size = new System.Drawing.Size(408, 25);
+            this.cmbAsioBuffer.TabIndex = 50;
             // 
             // FrmSettings
             // 
@@ -600,7 +703,7 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.CancelButton = this.btnCancel;
-            this.ClientSize = new System.Drawing.Size(695, 553);
+            this.ClientSize = new System.Drawing.Size(695, 709);
             this.Controls.Add(this.pnlMain);
             this.Controls.Add(this.linLine);
             this.Controls.Add(this.pnlButtons);
@@ -619,6 +722,9 @@
             ((System.ComponentModel.ISupportInitialize)(this.kryptonComboBox1)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.kryptonComboBox2)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.cmbOutputBuffer)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbOutput)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbAsioOutputs)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.cmbAsioBuffer)).EndInit();
             this.pnlMain.ResumeLayout(false);
             this.tblMain.ResumeLayout(false);
             this.tblMain.PerformLayout();
@@ -661,5 +767,12 @@
         private Common.Windows.Controls.TextBox txtStemsFolder;
         private Common.Windows.Controls.Label lblOutputBuffer;
         private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbOutputBuffer;
+        private Common.Windows.Controls.Label lblOutput;
+        private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbOutput;
+        private Common.Windows.Controls.Label lblAsioOutputs;
+        private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbAsioOutputs;
+        private Common.Windows.Controls.Label lblAsioBuffer;
+        private ComponentFactory.Krypton.Toolkit.KryptonComboBox cmbAsioBuffer;
+        private Common.Windows.Controls.Button btnAsioPanel;
     }
 }

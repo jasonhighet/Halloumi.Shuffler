@@ -125,7 +125,7 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
         ///     Sets the volume (A value between 0 and 100)
         /// </summary>
         /// <param name="volume">A value between 0 and 100</param>
-        public void SetVolume(decimal volume)
+        public virtual void SetVolume(decimal volume)
         {
             AudioStreamHelper.SetVolume(ChannelId, volume);
         }

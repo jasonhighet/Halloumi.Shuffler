@@ -15,8 +15,12 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
         public SpeakerOutputChannel()
             : base(null)
         {
-            var mainDevice = AudioEngineHelper.GetMainDevice();
-            ChannelId = ChannelHelper.InitializeOutputChannel(mainDevice.Id);
+            ChannelId = StartAsio();
+            if (ChannelId == 0)
+            {
+                var mainDevice = AudioEngineHelper.GetMainDevice();
+                ChannelId = ChannelHelper.InitializeOutputChannel(mainDevice.Id);
+            }
 
             // Runs after every other DSP on the channel (except the tap), so VST and WinAmp plug-ins still
             // see stereo and only the final output is folded down.
@@ -32,10 +36,51 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
         public OutputTap Tap { get; }
 
         /// <summary>
-        ///     The output is mixed this many frames ahead of what is heard: what BASS has buffered for the device.
+        ///     True when this output plays through an ASIO driver (a decode channel the driver pulls from) rather
+        ///     than a Windows device.
+        /// </summary>
+        public bool IsAsio { get; private set; }
+
+        /// <summary>
+        ///     When an ASIO driver is set, makes the output a decode channel and starts the driver pulling from it.
+        ///     0 if none is set or it won't start, and the output goes to Windows instead.
+        /// </summary>
+        private int StartAsio()
+        {
+            var driver = AudioEngineHelper.AsioDriver;
+            if (string.IsNullOrEmpty(driver)) return 0;
+
+            var channel = ChannelHelper.InitializeMixerChannel();
+            if (AsioOutput.Start(driver, AudioEngineHelper.AsioFirstChannel, AudioEngineHelper.AsioBufferSamples,
+                    channel, out var problem))
+            {
+                IsAsio = true;
+                return channel;
+            }
+
+            Bass.BASS_StreamFree(channel);
+            AudioEngineHelper.OutputProblem = problem + " Playing to the Windows output instead.";
+            return 0;
+        }
+
+        /// <summary>
+        ///     A decode channel's volume attribute does nothing, so under ASIO the volume is set on the driver's
+        ///     outputs instead.
+        /// </summary>
+        public override void SetVolume(decimal volume)
+        {
+            base.SetVolume(volume);
+            if (IsAsio) AsioOutput.SetVolume((float)(Math.Max(0, Math.Min(100, volume)) / 100));
+        }
+
+        /// <summary>
+        ///     The output is mixed this many frames ahead of what is heard: what BASS has buffered for the device,
+        ///     or the driver's latency under ASIO.
         /// </summary>
         private int GetBufferedFrames()
         {
+            if (IsAsio) return AsioOutput.GetLatencyFrames();
+
             var bytes = Bass.BASS_ChannelGetData(ChannelId, IntPtr.Zero, (int)BASSData.BASS_DATA_AVAILABLE);
             return bytes <= 0 ? 0 : bytes / (sizeof(float) * 2);
         }

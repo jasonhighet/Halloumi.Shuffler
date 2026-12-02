@@ -46,7 +46,12 @@ namespace Halloumi.Shuffler
         public ShufflerApplication()
         {
             AudioEngineHelper.OutputBufferMilliseconds = Settings.Default.OutputBufferMilliseconds;
+            AudioEngineHelper.AsioDriver = Settings.Default.AsioDriver ?? "";
+            AudioEngineHelper.AsioFirstChannel = Settings.Default.AsioFirstChannel;
+            AudioEngineHelper.AsioBufferSamples = Settings.Default.AsioBufferSamples;
             BassPlayer = new BassPlayer();
+            if (AudioEngineHelper.OutputProblem != null)
+                StartupWarnings.Add(AudioEngineHelper.OutputProblem);
             StepTimer.Startup.Mark("audio engine");
             Library = new Library(BassPlayer);
 
