@@ -37,11 +37,11 @@ The most technically demanding phase. Each song must have its fade-in and fade-o
 
 **Critical constraint:** fade points must land exactly on the beat. The BPM is derived from these points — if they are off-beat, the BPM will be wrong and the track will mix incorrectly with everything else.
 
-### Current goal / improvement area
+### Reducing the time spent (built)
 
-Reduce the time spent on this phase. Specifically:
-- **Auto-detect BPM** from audio analysis and use it to snap fade points to the beat
-- **Auto-suggest fade points** using audio analysis (e.g. silence detection, energy envelope, beat grid) to give a starting position that the user only needs to fine-tune rather than set from scratch
+- **Beat detection and snapping:** the beats are detected in the background when a track opens in Shuffler Details (`BeatAnalysis`), and fade edges snap to them (Snap, on the waveform).
+- **Suggested fade points:** five numbered suggestions for each fade, from the audio; **Auto Fades** applies the first of each, and a track with no saved attributes gets them automatically. They're starting points to audition and adjust. See [fade-suggestions.md](fade-suggestions.md).
+- **Beat maps** for drifting tracks (bar markers in Shuffler Details), used by loop stems and the delays. See [loop-stems.md](loop-stems.md).
 
 ---
 
@@ -54,17 +54,16 @@ Once tracks have audio sections defined, every possible pairing needs a mix rank
 1. Select a single seed track
 2. Generate a playlist in **working mode** — this produces a playlist that alternates between the seed track and every other track it can potentially mix with (within ~10% BPM, not yet rated, prioritising matching key)
 3. Listen to each crossfade transition
-4. Assign a rank: **Excellent / Very Good / Good / OK / Poor / Forbidden**
+4. Assign a rank: **Excellent / Very Good / Good / Bearable / Forbidden** (or leave it Unranked)
 
 ### Goal per track
 
 Build up **10–20 songs** that can mix into (or out of) each track, rated Excellent, Very Good, or Good.
 
-### Current goal / improvement area
+### Speeding it up (built)
 
-Speed up this phase:
-- **One-click ranking** — assign a rank and immediately jump to the next mix without extra clicks
-- **Skip to end** — after rating, jump directly to the FadeOutStart of the current track to hear the outgoing mix immediately, skipping the body of the song
+- **One-click ranking:** the rank buttons in the play area (**EX**, **VG**, **GD**, **OK**, **NO**) rate the mix into the current track, and the one set is lit. The tray menu has the same ranks.
+- **Skip after rating:** with **Options → Skip After Rating Mix** on, rating a mix jumps straight to the current track's fade-out (`SkipToFadeOutBeats` beats before it), so the next mix is heard at once.
 
 ---
 
@@ -96,9 +95,10 @@ There are two contexts for active mode:
 
 ---
 
-## Summary of current development priorities
+## Summary of development priorities
 
-| Area | Goal |
-|---|---|
-| Audio section editing | Auto-detect BPM; auto-suggest fade-in/fade-out positions from audio analysis |
-| Mix rating workflow | One-click rank assignment; instant skip to end-of-track for next mix |
+| Area | Goal | Status |
+|---|---|---|
+| Audio section editing | Auto-detect BPM; auto-suggest fade-in/fade-out positions from audio analysis | Built: beat snapping, suggested fades, Auto Fades |
+| Mix rating workflow | One-click rank assignment; instant skip to end-of-track for next mix | Built: rank buttons, Skip After Rating Mix |
+| Dub mode | Stems and loop stems played live | Built: see [stems.md](stems.md) and [loop-stems.md](loop-stems.md) for what's left |

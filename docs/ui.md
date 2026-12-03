@@ -107,7 +107,7 @@ Shows the current state of the effects chain and mixer channels. `TrackMixerCont
 
 `Controls/StemsControl.cs` is the **Stems** strip at the top of the Samples column, above the sampler: the current track's dub channels (Vocals, Drums, Bass, Other; or Vocals and Music), each with an on/off button, a **Throw** or **Push** to the dub delay, and a **Reverb** slider, plus the delay length and the delay's **Feedback** slider (`GetDubDelayFeedback()` / `SetDubDelayFeedback()`). Through `ShufflerApplication.GetStemPlayback()`, `SetStemChannelOn()`, `StartStemSend()` / `EndStemSend()` and `SetStemReverbLevel()`. See [stems.md](stems.md).
 
-Under the feedback slider, **Find Loops...** opens the loop browser (`Forms/FrmFindLoops.cs`) for the current track, a separate window: searches CastingCouch's sample library for Perc (atonal) or Extra (in key) loops by genre, key, tempo and text, auditions one over the track as it plays (on the next bar, rendered onto its saved beat map), and puts loops into the track's four slots. **Loop Track** keeps the track going round while you look. See [loop-stems.md](loop-stems.md#the-loop-browser-step-3).
+Under the feedback slider, **Find Loops...** opens the loop browser (`Forms/FrmFindLoops.cs`) for the current track, a separate window: searches CastingCouch's sample library for Perc (atonal) or Extra (in key) loops by genre, key, tempo and text, auditions one over the track as it plays (on the next bar, rendered onto its saved beat map, or a steady tempo from its fades when it has none), and puts loops into the track's four slots. **Loop Track** keeps the track going round while you look. See [loop-stems.md](loop-stems.md#the-loop-browser-step-3).
 
 `Controls/MixOverviewControl.cs` is the waveform strip across the top of the Mixer view, above a draggable splitter. The top row is the current track. The bottom row holds the end of the previous track (under the current track's fade-in) and the next track (under its fade-out). Each is shown as heard, with the fade sections shaded. It gets its data from `ShufflerApplication.GetMixOverview()` and `GetWaveformPeaks()`. See [mixer-waveform.md](mixer-waveform.md).
 
@@ -122,6 +122,9 @@ Shows tracks that are compatible with the currently playing track based on `MixL
 `Controls/PlayerDetails.cs`
 
 Displays current track metadata, a waveform view, and playback position. Updates in real time from `BassPlayer` events.
+
+- **Play buttons:** Previous, Replay Mix, Play, Pause, Skip to End, Next, and **Loop** (reads **Looping** while on: the current track goes round from its fade-out to its fade-in instead of mixing; see [workflows.md](workflows.md#looping-the-current-track)).
+- **Rank buttons:** **EX**, **VG**, **GD**, **OK**, **NO** rate the mix from the previous track into the current one (Excellent, Very Good, Good, Bearable, Forbidden); the one set is lit. With Options → Skip After Rating Mix on, rating skips to the fade-out.
 
 ### TrackDetails
 

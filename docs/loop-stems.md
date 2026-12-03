@@ -1,4 +1,4 @@
-# Loop stems
+﻿# Loop stems
 
 Extra layers for dub mode: a loop from the sample library (a percussion loop, a scratch, an instrument riff) assigned to a track, rendered into a full-length stem that plays in time with the track, and played live as a dub channel: dropped in and out, thrown or pushed to the dub delay, sent to the dub reverb.
 
@@ -10,9 +10,9 @@ All five steps are built: the tempo map, rendering, the loop browser with auditi
 |---|---|---|
 | 1 | Tempo map: bar markers set from the right-click menu in Shuffler Details, the grid drawn over the waveform, bar counts per section, a click track | Built (first map: Blackbird, 2026-12-01) |
 | 2 | Rendering: a loop stretched (and transposed) onto the tempo map, bar by bar | Built 2026-12-01 (tested headless) |
-| 3 | The loop browser: its own window, searching CastingCouch's sample library by key (or atonal), genre and tempo, auditioning over the track | Built 2026-12-01 (search tested headless; not yet tried in the app) |
-| 4 | Loop slots on a track: assigned from the browser, rendered full length, saved with the track | Built 2026-12-01 (not yet tried in the app) |
-| 5 | Playing them live: dub channels on the dub area, throws, pushes, reverb, MIDI | Built 2026-12-01 (not yet tried in the app) |
+| 3 | The loop browser: its own window, searching CastingCouch's sample library by key (or atonal), genre and tempo, auditioning over the track | Built 2026-12-01; moved to the dub area 2026-12-02; in use |
+| 4 | Loop slots on a track: assigned from the browser, rendered full length, saved with the track | Built 2026-12-01; in use |
+| 5 | Playing them live: dub channels on the dub area, throws, pushes, reverb, MIDI | Built 2026-12-01; in use |
 
 Step 1 is useful on its own (snapping, fade suggestions, beat-matching tracks whose tempo drifts), so it came first. Rendering comes next because the browser's audition and the slots both use it.
 
@@ -74,7 +74,7 @@ The map is saved with **OK** on Shuffler Details, like everything else there. **
 
 Code: `Halloumi.BassEngine/Mixing/TempoMap.cs` (the map, no BASS: `AddBarMarker`, `MoveMarker`, `ChangeSectionBars`, `RemoveMarker`), `Halloumi.Shuffler/Controls/TrackWave.BeatMap.cs` (the editing), `BeatAnalysis.GetHits`, `Halloumi.BassEngine/BassPlayer/BeatClicker.cs` (through `BassPlayer.SetRawLoopClicks`, `RawLooper.SetClicks`). The engine `Track` holds it as `TempoMap`.
 
-Tested headless 2026-12-01: bar markers added between, before and after markers are counted at the local tempo, and the markers after them are renumbered without moving; a marker within half a bar of another is refused; One Fewer Bar and removing the first marker renumber correctly. The click track (tested 2026-11-30) puts its clicks exactly on the map's beats. The editing on the waveform hasn't been tried in the app yet.
+Tested headless 2026-12-01: bar markers added between, before and after markers are counted at the local tempo, and the markers after them are renumbered without moving; a marker within half a bar of another is refused; One Fewer Bar and removing the first marker renumber correctly. The click track (tested 2026-11-30) puts its clicks exactly on the map's beats.
 
 ### Storing it
 
@@ -123,13 +123,14 @@ A track with a tempo map has the **map's average tempo as its BPM** in the libra
 Because it's lined up with the track sample for sample, everything that already works for stems works for it: seeking, skip sections, fade loops, raw loops, Shuffler's tempo change and extended mixes all stay in time with no extra code.
 
 - Rendering needs no GPU, and should take seconds.
-- Tested headless 2026-12-01 with a synthetic 1-bar click loop at 120 BPM onto a drifting map (100, 97 and 102 BPM sections): bar lines within 1 ms; rendering a range in pieces gives exactly the same samples as in one go; +2 semitones turns 440 Hz into 494 Hz, with the loop at 44.1 kHz and the output at 48 kHz; the FLAC file is exactly the track's length. Not yet listened to on real loops.
+- Tested headless 2026-12-01 with a synthetic 1-bar click loop at 120 BPM onto a drifting map (100, 97 and 102 BPM sections): bar lines within 1 ms; rendering a range in pieces gives exactly the same samples as in one go; +2 semitones turns 440 Hz into 494 Hz, with the loop at 44.1 kHz and the output at 48 kHz; the FLAC file is exactly the track's length.
 - Loop files can be OneDrive placeholders. Opening one downloads it. A file that really can't be opened is reported by name.
 
 ## The loop browser (step 3)
 
 Its **own window** (`Forms/FrmFindLoops.cs`), opened with the **Find Loops...** button on the dub area (the Stems panel in the Mixer view), for the **current track**. Not modal: the mixer stays usable. Loops are auditioned over the track as it plays in the mixer, so they're heard against whichever stems are in: just the drums and bass, or the instrumental. Finding loops is part of dubbing a track, not of adding one, so it moved here from Shuffler Details on 2026-12-02. It's for home, not live DJing: the audition goes to the speakers (there's no headphone cue yet).
 
+- **Loop Track** (in the window, the same as the Loop button in the play area): the track goes round from its fade-out back to its fade-in instead of mixing, so it can be worked on for as long as it takes. The window lights it ("● Looping Track") while it's on.
 - **It stays with the track it was opened for.** When the mixer moves on to another track, auditioning stops and the window says so; the slots still work. Click Find Loops... again for the new track (the old window closes).
 - **The beat map:** the track's saved one if it has one (bar markers are set in Shuffler Details, Beat Map), otherwise a **steady tempo assumed from its fades** (below). The top line says which. The map is read again whenever the window is activated, so a map saved meanwhile is picked up.
 
@@ -143,7 +144,6 @@ Most tracks don't need one: drum and bass, house and anything else made to a cli
 - It's worked out from the track as loaded in the mixer, and isn't saved. Changing the fades changes it, so the slots then say out of date, as after editing a saved map.
 - Setting bar markers later replaces it (and the slots say out of date).
 - The delays don't use it: for a track without a saved map they follow the fades as before.
-- **Loop Track** (in the window, the same as the Loop button in the play area): the track goes round from its fade-out back to its fade-in instead of mixing, so it can be worked on for as long as it takes. The window lights it while it's on.
 
 ### The sample library: CastingCouch's
 
@@ -204,7 +204,7 @@ Each row: name, genre, key and transpose, BPM, bars. **Bars** comes from `durati
 - **Level**, and **Bars** (1, 2, 3, 4, 6, 8, 12, 16, 24, 32) for a loop whose count came out wrong. A loop with no BPM gets its bars from its length at the track's tempo.
 - The audition is mixed into the current track by `LoopPreview`, a DSP on its file stream, owned by `LoopPlayer`. It runs after the track's stems (`StemSet` replaces each block), so it's heard whichever stems are in, and it's taken out when the current track changes. It can hold two rendered pieces: the bars ahead, and the bars from the fade-in while the track loops.
 
-Code: `Halloumi.Shuffler.Engine/LoopSamples/LoopSampleIndex.cs` (the search, read-only), `ShufflerApplication` (genres, search, the genre setting `LoopBrowserGenre`, `GetSavedTempoMap`, `GetLoopAuditionTrack`, `SetLoopAudition`, rendering an audition), `BassPlayer.GetLoopAuditionTrack` / `SetLoopAudition` (`LoopPlayer`), `Controls/StemsControl.cs` (the button).
+Code: `Halloumi.Shuffler.Engine/LoopSamples/LoopSampleIndex.cs` (the search, read-only), `ShufflerApplication` (genres, search, the genre setting `LoopBrowserGenre`, `GetLoopTempoMap` (the saved map, or the assumed steady one), `GetLoopAuditionTrack`, `SetLoopAudition`, rendering an audition), `BassPlayer.GetLoopAuditionTrack` / `SetLoopAudition` (`LoopPlayer`), `Controls/StemsControl.cs` (the button).
 
 Tested headless 2026-12-01 against the real library: genres; Reggae atonal near 72.3 BPM (Blackbird) finds 1,677 loops, D min + D finds 1,746, in about 110 ms; text search (FTS5) and half / double time work; track keys parse (Dm, Eb, Bbm, Gbm).
 
@@ -232,11 +232,11 @@ Per track, per slot, saved with the track's extended attributes (`LoopPerc1 = fi
 | Start bar | The track bar its bar 1 lines up with (usually bar 1) |
 | Transpose | The automatic shift plus any manual change, in semitones |
 | Level | Its level against the track |
-| Rendered | A fingerprint of the tempo map it was rendered against (FNV-1a of the map's saved text), so a stale render is noticed |
+| Rendered | A fingerprint of the tempo map it was rendered against (FNV-1a of the renderer's version, the map's markers and its BPM: `LoopSlots.MapStamp`), so a stale render is noticed |
 
 - **Saved straight away** when a loop is used, removed or changed (after its render succeeds), not with Shuffler Details' OK, because the render file is written then anyway. Shuffler Details' OK rebuilds the rest of the track's attributes from the track, and carries the four slot keys over (`ExtendedAttributesHelper.SaveExtendedAttributes`), so it doesn't wipe them.
 - The render goes to `<StemsFolder>\<Artist>\<Title> [Loop Perc 1].flac` (the library track's artist and title, as the stems).
-- Level is saved (0.8 to start) but not set anywhere yet: that's on the dub area, step 5.
+- Level is saved (0.8 to start), but there's no control to change it yet.
 - Code: `Halloumi.BassEngine/Loops/LoopSlot.cs` (`LoopSlot`, `LoopSlots`), `ShufflerApplication` (`GetLoopSlots`, `SaveLoopSlot`, `RenderLoopSlot`, `GetLoopSlotRenderProblem`), `Forms/FrmFindLoops.Slots.cs`. Tested headless: a slot saves and reads back exactly, including a path with `:`, `,`, `;` and `=` in it; the map fingerprint is stable and changes when the map does.
 - Each slot has a manual **± semitones** on top of the automatic transpose. Changing it re-renders.
 - When the tempo map changes after a render, the slot shows **out of date** and **Re-render**.
@@ -269,7 +269,7 @@ Loop channels are kept **separate from the stems**. They have their own type and
 | `Extra1Throw`, `Extra2Throw` | the loop in and to the dub delay | the send closes, the loop drops out |
 | `TogglePerc1`, `TogglePerc2`, `ToggleExtra1`, `ToggleExtra2` | the loop in ⇄ out (50 ms) | nothing |
 
-Code: `Halloumi.BassEngine/Loops/LoopSet.cs`, `LoopPlaybackState.cs`, `BassPlayer/LoopPlayer.cs`, `Controls/StemsControl.cs` (the loop rows). Not yet tried in the app: the DSP follows `StemSet`'s pattern line for line, but needs a real deck to test.
+Code: `Halloumi.BassEngine/Loops/LoopSet.cs`, `LoopPlaybackState.cs`, `BassPlayer/LoopPlayer.cs`, `Controls/StemsControl.cs` (the loop rows).
 
 ## Not part of this
 
