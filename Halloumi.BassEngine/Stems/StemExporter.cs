@@ -24,9 +24,11 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         ///     Writes each of the track's stems to <paramref name="folder" /> as a WAV, replacing files of the same
         ///     name. Throws if the track has no usable stems. Each file is written to a temporary name and swapped
         ///     in, so a failed export never leaves half a file. Call it off the UI thread.
+        ///     <paramref name="withoutVocals" /> leaves the vocals out (for an instrumental version).
         /// </summary>
         /// <returns>The files written.</returns>
-        public static IList<string> Export(string trackFile, string artist, string title, string folder)
+        public static IList<string> Export(string trackFile, string artist, string title, string folder,
+            bool withoutVocals = false)
         {
             if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentException("No folder to export the stems to.");
 
@@ -37,6 +39,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             var files = new List<string>();
             foreach (var type in status.Types)
             {
+                if (withoutVocals && type == StemType.Vocals) continue;
                 var target = GetExportFile(folder, artist, title, type);
                 var temp = target + ".exporting";
                 try

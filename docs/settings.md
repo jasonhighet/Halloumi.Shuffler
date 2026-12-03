@@ -30,6 +30,7 @@ They are loaded by `ShufflerApplication.LoadSettings()` and saved by `ShufflerAp
 | `SplitStems` | Create Stems last split the stems into drums, bass and other too |
 | `ExportPlaylistFolder` | Default destination when exporting playlists |
 | `ExportStemsFolder` | The folder stems were last exported to as WAVs (Export Stems) |
+| `ExportStemsWithoutVocals` | Export Stems leaves out the vocals (instrumental versions); default false |
 | `KeyFinderFolder` | Path to the external key-detection tool |
 | `AnalogXScratchFolder` | Path to the AnalogX Scratch effect |
 | `ImportShufflerFilesFolder` | Source folder when importing extended attributes from another library |

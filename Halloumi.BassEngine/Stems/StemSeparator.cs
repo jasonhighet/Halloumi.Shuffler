@@ -13,13 +13,17 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
     public enum StemPreset
     {
         General,
-        Rock
+        Rock,
+
+        /// <summary>RiffForge and unwa's Inst V1e blended (Max Spec): keeps the guitars under shouted vocals.</summary>
+        Metal
     }
 
     /// <summary>
     ///     Creates a track's stems (docs/stems.md, "Creating stems") and saves them in the stems library:
     ///     <list type="bullet">
-    ///         <item>vocals and instrumental, with BS-Roformer (General) or RiffForge (Rock);</item>
+    ///         <item>vocals and instrumental, with BS-Roformer (General), RiffForge (Rock), or RiffForge and unwa's
+    ///             Inst V1e blended (Metal);</item>
     ///         <item>optionally split: drums, bass and other too, from htdemucs_ft run on that instrumental. Other is
     ///             the instrumental minus drums and bass, so the three add up to it exactly;</item>
     ///         <item>or only the split, for a track that already has vocals and instrumental
@@ -45,6 +49,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         private const string GeneralModelFile = "model_bs_roformer_ep_317_sdr_12.9755.ckpt";
         private const string RockModelFile = "mbr_inst_rifforge_meskvlla33.ckpt";
         private const string RockConfigFile = "mbr_inst_rifforge_meskvlla33_config.yaml";
+        private const string MetalModelFile = "melband_roformer_inst_v1e.ckpt";
         private const string DemucsConfigFile = "htdemucs_ft.yaml";
 
         /// <summary>The least vocals + instrumental must cancel the track by (see <see cref="CreateStems" />).</summary>
@@ -77,12 +82,15 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
             var reason = WhyEnvironmentNotAvailable();
             if (reason != null) return reason;
 
-            if (preset == StemPreset.Rock)
+            if (preset == StemPreset.Rock || preset == StemPreset.Metal)
             {
                 if (!File.Exists(Path.Combine(ModelsFolder, RockModelFile)) ||
                     !File.Exists(Path.Combine(ModelsFolder, RockConfigFile)))
                     return "The RiffForge model (" + RockModelFile + ") is missing from " + ModelsFolder +
                            ". Install it in UVR and run TalentScout's tools\\setup-separator.ps1.";
+                if (preset == StemPreset.Metal && !File.Exists(Path.Combine(ModelsFolder, MetalModelFile)))
+                    return "unwa's Inst V1e model (" + MetalModelFile + ") is missing from " + ModelsFolder +
+                           ". Run TalentScout's tools\\setup-separator.ps1 (it downloads it).";
             }
             else
             {
@@ -243,7 +251,7 @@ namespace Halloumi.Shuffler.AudioEngine.Stems
         private static void RunSeparator(string input, IDictionary<StemType, string> stems, IDictionary<StemType, string> parts,
             StemPreset preset, CancellationToken cancel)
         {
-            var presetArg = preset == StemPreset.Rock ? "rock" : "general";
+            var presetArg = preset.ToString().ToLowerInvariant();
             var arguments = new StringBuilder();
             arguments.AppendFormat("-I -u \"{0}\" --input \"{1}\" --models \"{2}\" --bin \"{3}\" --preset {4}",
                 Script, input, ModelsFolder, BinFolder, presetArg);

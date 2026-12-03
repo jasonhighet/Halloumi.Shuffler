@@ -1001,12 +1001,25 @@ namespace Halloumi.Shuffler
         /// <summary>
         ///     Copies the track's stems to <paramref name="folder" /> as WAVs ("Artist - Title [Vocals].wav"), for use
         ///     outside Shuffler. Throws if the track has no usable stems. Returns the files written.
+        ///     <paramref name="withoutVocals" /> leaves the vocals out (for an instrumental version).
         /// </summary>
-        public Task<IList<string>> ExportStemsAsync(string filename, string folder)
+        public Task<IList<string>> ExportStemsAsync(string filename, string folder, bool withoutVocals = false)
         {
             var track = GetTrackOrLoadNonLibrary(filename);
             if (track == null) throw new FileNotFoundException("The track file wasn't found.", filename);
-            return Task.Run(() => StemExporter.Export(track.Filename, track.Artist, track.Title, folder));
+            return Task.Run(() => StemExporter.Export(track.Filename, track.Artist, track.Title, folder, withoutVocals));
+        }
+
+        /// <summary>Whether Export Stems last left out the vocals.</summary>
+        public bool ExportStemsWithoutVocals
+        {
+            get => Settings.Default.ExportStemsWithoutVocals;
+            set
+            {
+                if (Settings.Default.ExportStemsWithoutVocals == value) return;
+                Settings.Default.ExportStemsWithoutVocals = value;
+                Settings.Default.Save();
+            }
         }
 
         /// <summary>The folder stems were last exported to.</summary>

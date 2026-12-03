@@ -103,7 +103,7 @@ namespace Halloumi.Shuffler.Forms
         /// </summary>
         public string StemsFolder { get; set; }
 
-        /// <summary>Last-used stem separation model preset (General = BS-Roformer, Rock = RiffForge).</summary>
+        /// <summary>Last-used stem separation model preset (General = BS-Roformer, Rock = RiffForge, Metal = RiffForge + Inst V1e blended).</summary>
         public StemPreset StemPreset { get; set; }
 
         /// <summary>Create Stems last split the stems into drums, bass and other too.</summary>
@@ -183,6 +183,9 @@ namespace Halloumi.Shuffler.Forms
 
         /// <summary>The folder stems were last exported to as WAVs (Export Stems).</summary>
         public string ExportStemsFolder { get; set; }
+
+        /// <summary>Export Stems leaves out the vocals (for instrumental versions). Missing in older settings: false.</summary>
+        public bool ExportStemsWithoutVocals { get; set; }
 
         public decimal Volume { get; set; }
 

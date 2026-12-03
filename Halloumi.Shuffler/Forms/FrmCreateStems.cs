@@ -79,9 +79,14 @@ namespace Halloumi.Shuffler.Forms
         private readonly System.Windows.Forms.Panel _setupPanel;
         private readonly KryptonRadioButton _rbGeneral;
         private readonly KryptonRadioButton _rbRock;
+        private readonly KryptonRadioButton _rbMetal;
         private readonly KryptonRadioButton _rbSkipExisting;
         private readonly KryptonRadioButton _rbSplit;
         private readonly KryptonRadioButton _rbReplaceExisting;
+        private readonly KryptonRadioButton _rbWithoutVocals;
+
+        /// <summary>Export Stems: leave the vocals out (chosen at Start; tracks added later aren't possible when exporting).</summary>
+        private bool _withoutVocals;
         private readonly Label _lblPreset;
         private readonly Label _lblExisting;
         private readonly System.Windows.Forms.Panel _existingPanel;
@@ -166,7 +171,7 @@ namespace Halloumi.Shuffler.Forms
             ShowInTaskbar = false;
             ClientSize = _isBatch
                 ? new Size(740, 480)
-                : new Size(620, startImmediately ? 175 : (_existingFilenames.Count > 0 ? 330 : 275));
+                : new Size(620, startImmediately ? 175 : (_existingFilenames.Count > 0 ? 355 : 300) + (IsExport ? 60 : 0));
             // the minimum is set once the form has been scaled to the screen (see Load below)
 
             var pnlMain = new Panel
@@ -192,9 +197,12 @@ namespace Halloumi.Shuffler.Forms
             _rbGeneral = CreateRadioButton("General (BS-Roformer: vocals and instrumental)", preset == StemPreset.General);
             _rbRock = CreateRadioButton("Rock (RiffForge: vocals and instrumental for guitar-driven rock and metal)",
                 preset == StemPreset.Rock);
+            _rbMetal = CreateRadioButton("Metal (RiffForge and Inst V1e blended: keeps the guitars under shouted vocals; about twice as long)",
+                preset == StemPreset.Metal);
             var presetChoices = CreateChoicesPanel(FlowDirection.TopDown);
             presetChoices.Controls.Add(_rbGeneral);
             presetChoices.Controls.Add(_rbRock);
+            presetChoices.Controls.Add(_rbMetal);
 
             var splitPanel = new System.Windows.Forms.Panel
             {
@@ -226,7 +234,7 @@ namespace Halloumi.Shuffler.Forms
             // Exporting: existing stems are used unless they're to be made again
             var keepExisting = CanKeepExisting(split);
             _rbSkipExisting = CreateRadioButton(KeepExistingText(split), keepExisting);
-            _rbReplaceExisting = CreateRadioButton("Replace existing", !keepExisting);
+            _rbReplaceExisting = CreateRadioButton(IsExport ? "Make them again" : "Replace existing", !keepExisting);
             _rbSplit.CheckedChanged += (s, e) => RefreshSetup();
             var existingChoices = CreateChoicesPanel(FlowDirection.LeftToRight);
             existingChoices.Controls.Add(_rbSkipExisting);
@@ -236,6 +244,25 @@ namespace Halloumi.Shuffler.Forms
             _existingPanel.Controls.Add(existingChoices);
             _existingPanel.Controls.Add(_lblExisting);
 
+            // exporting: which stems go to the folder (an instrumental version leaves the vocals out)
+            _withoutVocals = IsExport && application.ExportStemsWithoutVocals;
+            var exportPanel = new System.Windows.Forms.Panel
+            {
+                BackColor = Color.Transparent,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(0, 8, 0, 0),
+                Visible = IsExport
+            };
+            var rbWithVocals = CreateRadioButton("All stems", !_withoutVocals);
+            _rbWithoutVocals = CreateRadioButton("Without the vocals (instrumental version)", _withoutVocals);
+            var exportChoices = CreateChoicesPanel(FlowDirection.LeftToRight);
+            exportChoices.Controls.Add(rbWithVocals);
+            exportChoices.Controls.Add(_rbWithoutVocals);
+            exportPanel.Controls.Add(exportChoices);
+            exportPanel.Controls.Add(CreateCaption("Export:"));
+
+            _setupPanel.Controls.Add(exportPanel);
             _setupPanel.Controls.Add(_existingPanel);
             _setupPanel.Controls.Add(splitPanel);
             _setupPanel.Controls.Add(presetChoices);
@@ -406,7 +433,9 @@ namespace Halloumi.Shuffler.Forms
         {
             var count = _allFilenames.Count;
             var missing = count - _existingFilenames.Count;
-            if (IsExport)
+            if (IsExport && missing == 0)
+                _lblPreset.Text = "Model, if the stems are made again:";
+            else if (IsExport)
                 _lblPreset.Text = (_isBatch
                     ? missing + " of " + count + " tracks have no stems."
                     : GetTrackDisplayName(_allFilenames[0]) + " has no stems.") + " Model to create them with:";
@@ -674,9 +703,9 @@ namespace Halloumi.Shuffler.Forms
                 }
             }
 
-            // when every track has stems there's nothing to choose: export straight away
-            var allHaveStems = tracks.All(application.HasStems);
-            Open(owner, new FrmCreateStems(application, tracks, application.StemPreset, application.SplitStems, allHaveStems, folder));
+            // always set up first, even when every track has stems: they can be used as they are (the default) or
+            // made again with the chosen model
+            Open(owner, new FrmCreateStems(application, tracks, application.StemPreset, application.SplitStems, false, folder));
         }
 
         /// <summary>
@@ -726,7 +755,7 @@ namespace Halloumi.Shuffler.Forms
                 if (job != StemJob.None || IsExport) queued.Add(i);
             }
 
-            var preset = _rbRock.Checked ? StemPreset.Rock : StemPreset.General;
+            var preset = _rbMetal.Checked ? StemPreset.Metal : _rbRock.Checked ? StemPreset.Rock : StemPreset.General;
             string reason = null;
             if (jobs.Values.Contains(StemJob.Create)) reason = _application.WhyStemsCantBeCreated(preset, split);
             if (reason == null && jobs.Values.Contains(StemJob.Split)) reason = _application.WhyStemsCantBeSplit();
@@ -739,6 +768,11 @@ namespace Halloumi.Shuffler.Forms
             _preset = preset;
             _split = split;
             _keepExisting = keepExisting;
+            if (IsExport)
+            {
+                _withoutVocals = _rbWithoutVocals.Checked;
+                _application.ExportStemsWithoutVocals = _withoutVocals;
+            }
             _application.StemPreset = preset;
             _application.SplitStems = split;
 
@@ -828,7 +862,7 @@ namespace Halloumi.Shuffler.Forms
                         _activity = "Exporting the stems...";
                         SetRowStatus(rowIndex, "Exporting...", "", SystemColors.HighlightText, SystemColors.Highlight);
                         ShowTime();
-                        await _application.ExportStemsAsync(filename, _exportFolder);
+                        await _application.ExportStemsAsync(filename, _exportFolder, _withoutVocals);
                     }
 
                     _succeeded++;
