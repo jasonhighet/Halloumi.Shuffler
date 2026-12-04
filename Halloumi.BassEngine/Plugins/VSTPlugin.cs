@@ -74,10 +74,17 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             public float? HoldAt;
 
             /// <summary>
-            ///     If true, this is the delay's feedback (how long the echoes hang around), moved across its whole range
-            ///     by the channel's <see cref="Channels.Channel.Feedback" />.
+            ///     If true, this is the delay's feedback (how long the echoes hang around), moved by the channel's
+            ///     <see cref="Channels.Channel.Feedback" /> from 0 up to <see cref="FeedbackMax" />.
             /// </summary>
             public bool IsFeedback;
+
+            /// <summary>
+            ///     The feedback parameter's value at the top of the channel's feedback (1 = its whole range). Lower for
+            ///     a delay whose echoes stop fading well before the top of its knob (Outer Space: they hold steady
+            ///     at 60% and grow above it), so the whole slider is a usable echo length.
+            /// </summary>
+            public float FeedbackMax = 1f;
         }
     }
 }

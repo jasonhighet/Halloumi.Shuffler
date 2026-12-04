@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using Halloumi.Shuffler.AudioEngine.Channels;
 using Halloumi.Shuffler.AudioEngine.Models;
 using Halloumi.Shuffler.AudioEngine.Plugins;
@@ -172,12 +173,38 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         public VstPlugin LoadVstPlugin(PluginChannel channel, string location, int index)
         {
-            return GetPluginHost(channel).LoadVstPlugin(location, index);
+            // the main DSP slot runs after the main mixer's other plug-ins (priority 1 and 2), as the last thing
+            // before the speakers: it takes the WinAmp DSP's place, and an Ozone-style effect ends in a limiter
+            var mainDsp = VstPluginSlot.MainDsp;
+            int? priority = channel == mainDsp.Channel && index == mainDsp.Index ? 0 : (int?)null;
+            return GetPluginHost(channel).LoadVstPlugin(location, index, priority);
         }
 
         public void ClearVstPlugin(PluginChannel channel, int index)
         {
             GetPluginHost(channel).ClearVstPlugin(index);
+        }
+
+        public bool IsVstPluginEnabled(VstPluginSlot slot)
+        {
+            return GetPluginHost(slot.Channel).IsVstPluginEnabled(slot.Index);
+        }
+
+        public void SetVstPluginEnabled(VstPluginSlot slot, bool enabled)
+        {
+            GetPluginHost(slot.Channel).SetVstPluginEnabled(slot.Index, enabled);
+        }
+
+        /// <summary>The slots switched off, as a comma-separated list of their names ("Main 1,Sampler 2").</summary>
+        public string DisabledVstPluginSlots
+        {
+            get { return string.Join(",", VstPluginSlot.All.Where(slot => !IsVstPluginEnabled(slot))); }
+            set
+            {
+                var names = (value ?? "").Split(',').Select(name => name.Trim()).ToList();
+                foreach (var slot in VstPluginSlot.All)
+                    SetVstPluginEnabled(slot, !names.Contains(slot.ToString()));
+            }
         }
 
         public void UnloadAllVstPlugins()

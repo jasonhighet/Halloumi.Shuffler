@@ -1,5 +1,11 @@
 @echo off
 
+rem PullAndBuild.bat      builds 64-bit
+rem PullAndBuild.bat x86  builds 32-bit (x32 also works)
+set BUILD_PLATFORM=x64
+if /i "%~1"=="x86" set BUILD_PLATFORM=x86
+if /i "%~1"=="x32" set BUILD_PLATFORM=x86
+
 if exist "%PROGRAMFILES%\Git\bin\git.exe" (
 	"%PROGRAMFILES%\Git\bin\git.exe" pull origin master
 ) else (
@@ -14,5 +20,5 @@ if not defined MSBUILD (
     exit /b 1
 )
 
-"%MSBUILD%" Halloumi.Shuffler.sln /p:Platform=x86 /p:Configuration=Release /m /nologo
+"%MSBUILD%" Halloumi.Shuffler.sln /p:Platform=%BUILD_PLATFORM% /p:Configuration=Release /m /nologo
 pause

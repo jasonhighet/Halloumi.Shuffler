@@ -28,6 +28,9 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
 
             public bool IsFeedback;
 
+            /// <summary>The feedback's value at the top of the slider (see VstPluginParameter.FeedbackMax).</summary>
+            public float FeedbackMax = 1f;
+
             /// <summary>A switch held at this value whenever the BPM is applied (see VstPluginParameter.HoldAt).</summary>
             public float? HoldAt;
         }
@@ -57,7 +60,9 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             // Outer Space (AudioThing, 64-bit; it calls itself "Outer Space", the file is OuterSpace.dll). With its
             // Sync switch on, the global repeat rate knob picks one of 14 note lengths of the host tempo, evenly
             // spaced (step k at k/13): 1/1, 1/2D, 1/1T, 1/2, 1/4D, 1/2T, 1/4, 1/8D, 1/4T, 1/8, 1/16D, 1/8T, 1/16,
-            // 1/16T. The triplets aren't used. Intensity is the repeats. Measured 2026-12-04 (docs/audio-engine.md)
+            // 1/16T. The triplets aren't used. Intensity is the repeats: one echo at 0, about 3.5 s at 20%, 7.5 s at
+            // 40%; at 60% the echoes stop fading and above it they grow, so the feedback slider tops out at 60%.
+            // Measured 2026-12-04 (docs/audio-engine.md)
             new Preset { Plugin = "Outer Space", Parameter = "Sync", HoldAt = 1f },
             new Preset
             {
@@ -68,7 +73,7 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
                     { 0.1875M, 7f / 13 }, { 0.125M, 9f / 13 }, { 0.09375M, 10f / 13 }, { 0.0625M, 12f / 13 }
                 }
             },
-            new Preset { Plugin = "Outer Space", Parameter = "Intensity", IsFeedback = true }
+            new Preset { Plugin = "Outer Space", Parameter = "Intensity", IsFeedback = true, FeedbackMax = 0.6f }
         };
 
         /// <summary>Applies what is known about this parameter of this plug-in, if anything.</summary>
@@ -81,6 +86,7 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             if (preset == null) return;
 
             parameter.IsFeedback = preset.IsFeedback;
+            parameter.FeedbackMax = preset.FeedbackMax;
             parameter.HoldAt = preset.HoldAt;
             if (!preset.SyncToBpm) return;
 

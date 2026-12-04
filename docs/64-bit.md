@@ -5,8 +5,8 @@ Shuffler builds as 32-bit (x86) and 64-bit (x64) from the same code. The 64-bit 
 ## Building
 
 ```
-deploy.bat        32-bit, deployed to %LOCALAPPDATA%\Halloumi\Shuffler
-deploy.bat x64    64-bit, deployed to %LOCALAPPDATA%\Halloumi\Shuffler64
+deploy.bat        64-bit (the default), deployed to %LOCALAPPDATA%\Halloumi\Shuffler64
+deploy.bat x86    32-bit, deployed to %LOCALAPPDATA%\Halloumi\Shuffler
 ```
 
 Or `MSBuild.exe Halloumi.Shuffler.sln /p:Platform=x64 /p:Configuration=Release /m`. Output goes to `bin\x64\Release\net48`. Every project lists `win-x86;win-x64` as runtime identifiers, so one NuGet restore covers both (SQLite ships both `SQLite.Interop.dll`s).
@@ -24,7 +24,8 @@ The 64-bit DLLs were downloaded from un4seen 2026-12-04 and have the same versio
 
 ## Differences in the 64-bit build
 
-- **No WinAmp DSP.** WinAmp plug-ins and `bass_wadsp.dll` are 32-bit only. `PluginHelper.WinampSupported` is false, so no WinAmp plug-ins are listed or loaded, and the WinAmp rows in Settings and Plugin Settings are greyed out ("32-bit only").
+- **No WinAmp DSP.** WinAmp plug-ins and `bass_wadsp.dll` are 32-bit only. `PluginHelper.WinampSupported` is false, so no WinAmp plug-ins are listed or loaded, and the WinAmp plug-in folder in Settings is greyed out ("32-bit only").
+- **A VST in the DSP row instead.** The Effects window's **Main Mixer DSP Effect** row lists VST plug-ins in the 64-bit build, for the main DSP slot (`VstPluginSlot.MainDsp`, Main index 2). It was added for Halloumi SoundSystem, the VST rebuild of the iZotope Ozone Free WinAmp DSP (its own repo, `E:\Github\Halloumi.SoundSystem`; see its docs/shuffler-integration.md). It runs last of the main output's plug-ins (priority 0, after Main Mixer VST Effect #1 and #2 at 1 and 2), where the WinAmp DSP was. It is saved as `MainMixerDspVstPlugin` and its parameters, and loaded only in the 64-bit build; the 32-bit build keeps its WinAmp row and never loads the slot.
 - **Its own settings file**, `Halloumi.Shuffler.Settings.x64.xml` beside `Halloumi.Shuffler.Settings.xml`, so the two builds don't overwrite each other's plug-in choices (a 32-bit VST can't load in the 64-bit build, nor the other way round). Everything else in `%APPDATA%\Halloumi Shuffler` and the Shuffler folder (library, playlists, mix ratings, attributes) is shared.
   - On the first 64-bit run the file is copied from the 32-bit one (`Settings.UseX64Plugins`): the VST folder and each VST slot are pointed at the 64-bit copy where one is installed (the same file under `Program Files` instead of `Program Files (x86)`, or `Name.64.dll` beside either), and the WinAmp plug-in is dropped. A slot with no 64-bit copy keeps its old path and stays empty until another plug-in is picked. Each slot keeps its saved parameter values.
   - After that the two files are separate: a change in one build (volume, folders, output) doesn't reach the other.

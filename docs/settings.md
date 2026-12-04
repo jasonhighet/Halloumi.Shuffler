@@ -25,7 +25,8 @@ They are loaded by `ShufflerApplication.LoadSettings()` and saved by `ShufflerAp
 | `VocalSendDelayNotes` | The dub delay's length in notes (0.25 = 1/4; 0 = bypassed), set on the Stems strip |
 | `DubReverbVstPlugin` / `DubReverbVstPluginParameters` | The dub reverb's VST plug-in and its settings (Plugin Settings) |
 | `DubReverbVocals` / `DubReverbDrums` / `DubReverbOther` | The reverb send levels on the Stems strip, 0–100. They belong to the desk: they carry on from track to track |
-| `DubReverbGain` | The dub reverb's boost in dB after its plug-in, 0–24 (Plugin Settings, beside **Dub Reverb VST Effect**). A reverb at 100% wet is much quieter than the dry track |
+| `DubReverbGain` | The dub reverb's boost in dB after its plug-in, 0–24 (Plugin Settings, the **Dub Reverb Gain (dB)** row under **Dub Reverb VST Effect**). A reverb at 100% wet is much quieter than the dry track |
+| `DisabledVstPluginSlots` | The VST slots switched off with their **On** box in Plugin Settings, by name (`Main 1,Sampler 2`, from `VstPluginSlot.ToString`). The plug-in stays chosen and loaded with its settings, but is bypassed |
 | `DubDelayFeedback` | The dub delay's feedback on the Stems strip, 0–100 across its plug-in's feedback knob; -1 (the default) leaves the plug-in's own setting |
 | `SplitStems` | Create Stems last split the stems into drums, bass and other too |
 | `ExportPlaylistFolder` | Default destination when exporting playlists |
@@ -43,7 +44,9 @@ They are loaded by `ShufflerApplication.LoadSettings()` and saved by `ShufflerAp
 
 | Setting | Description |
 |---|---|
-| `WaPlugin` | File path of the active WinAmp DSP plugin (empty = none) |
+| `WaPlugin` | File path of the active WinAmp DSP plugin (empty = none). 32-bit build only |
+| `MainMixerDspVstPlugin` | 64-bit build only: the VST in the Main Mixer DSP Effect row, in the WinAmp DSP's place, run last on the main output (docs/64-bit.md) |
+| `MainMixerDspVstPluginParameters` | Serialised parameter preset for it |
 
 ### Main mixer VST (2 slots)
 

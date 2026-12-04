@@ -149,7 +149,7 @@ The FX send channel lets you route the track audio through an effects chain and 
 - **Time in milliseconds** (`SyncToBpm`, a min/max in ms, linear or log): `Channel.SetPluginBpm` turns the BPM and the channel's note length (`SyncNotes`) into the knob value.
 - **Time as note steps** (`SyncNoteValues`: knob value per note length): the plug-in times the note from the host tempo, so only the note length is set. The nearest step is used. With a tie (dotted notes) the longer one wins.
 - **A switch held for the sync** (`HoldAt`): set to that value each time the BPM is applied, so a saved setting or the plug-in's own editor can't leave it off (Outer Space's `Sync`).
-- **Feedback** (`IsFeedback`): `Channel.Feedback` (0 to 1) moves it across its whole range. It is null until set, and then the plug-ins keep their own value. Only the dub delay uses it (Stems strip, **Feedback**).
+- **Feedback** (`IsFeedback`): `Channel.Feedback` (0 to 1) moves it from 0 up to its `FeedbackMax` (its whole range unless a preset sets less: Outer Space's echoes stop fading at 60% Intensity and grow above it, so the slider tops out there). It is null until set, and then the plug-ins keep their own value. Only the dub delay uses it (Stems strip, **Feedback**).
 
 **Host tempo.** Each channel answers its plug-ins' `audioMasterGetTime` calls with the current BPM (`Channels/VstHostTempo.cs`, through `BASS_VST_SetCallback`). Without that answer `BASS_VST` reports 120 BPM. The plug-in asks from inside its processing on the mixer thread, so the BPM is a field set by `SetPluginBpm` and nothing waits on a lock.
 
@@ -161,7 +161,7 @@ Measured by sending a click through each plug-in and timing the echoes:
 | Bionic Supa Delay | `delay time`, four steps of the host tempo: ½, ¼, ⅛, 1/16 (knob quarters). About 3 ms late | `delay feedback` |
 | Echomania | Four lines, each timed by a numerator and denominator: not synced | `master feedback`. Self-oscillates near the top |
 | Tape Delay (SynthEdit) | `time`, 60–1500 ms | `feedb` |
-| Outer Space (AudioThing, 64-bit) | `Repeat Rate Glo` with `Sync` held on: 14 even steps of the host tempo (step k at k/13: 1/1, 1/2D, 1/1T, 1/2, 1/4D, 1/2T, 1/4, 1/8D, 1/4T, 1/8, 1/16D, 1/8T, 1/16, 1/16T; triplets unused). On time at 120 and 140 BPM once the tape speed settles: a change of rate glides (its Rate Ballistic), like a real tape echo | `Intensity` |
+| Outer Space (AudioThing, 64-bit) | `Repeat Rate Glo` with `Sync` held on: 14 even steps of the host tempo (step k at k/13: 1/1, 1/2D, 1/1T, 1/2, 1/4D, 1/2T, 1/4, 1/8D, 1/4T, 1/8, 1/16D, 1/8T, 1/16, 1/16T; triplets unused). On time at 120 and 140 BPM once the tape speed settles: a change of rate glides (its Rate Ballistic), like a real tape echo | `Intensity`, 0–60% (echo tail at 1/4, 120 BPM: one echo at 0, about 3.5 s at 20%, 7.5 s at 40%, over 11 s at 50%; steady at 60%, growing above) |
 
 **Tape Delay ignores parameters set by the host.** Its display changes but the sound doesn't, with or without a message loop, its editor open, or a host tempo, which it never asks for. Only its own editor changes it, so Shuffler can neither sync nor feed it back. Its entries are kept in case a version does listen.
 
@@ -287,6 +287,7 @@ A track with stems in the stems library gets a `StemSet` when its audio is loade
 | `OnStemsChanged` | A channel or send changed, or a track change reset them |
 | `DubDelayNotes` | The dub delay's length in notes |
 | `DubReverbGain` | A boost in dB on the dub reverb's output, after its plug-in (`MixerChannel.Gain`: a bass_fx volume FX at priority -100, which can go over 100%) |
+| `IsVstPluginEnabled(slot)` / `SetVstPluginEnabled(slot, on)` / `DisabledVstPluginSlots` | A slot switched off (Plugin Settings' **On** box): its plug-in stays loaded but is bypassed (`BASS_VST_SetBypass`). Kept per slot in `Channel`, so it survives changing the slot's plug-in, and combined with the BPM-sync mute (a delay at 0 notes) in `Channel.ApplyBypass` |
 | `DubDelayFeedback` / `DubDelayHasFeedback` | The dub delay's feedback, 0 to 1 across its plug-in's feedback knob; whether its plug-in has one Shuffler knows (see [Delay plug-ins](#delay-plug-ins)) |
 | `DubDelayVstPlugin` / `DubReverbVstPlugin`, `Load…`, `Clear…` | The dub sends' plug-in slots (`PluginChannel.DubDelay`, `PluginChannel.DubReverb`) |
 

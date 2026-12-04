@@ -40,6 +40,7 @@ namespace Halloumi.Shuffler.Forms
             KeyFinderFolder = "";
             MainMixerVstPlugin = "";
             MainMixerVstPlugin2 = "";
+            MainMixerDspVstPlugin = "";
             SamplerVstPlugin = "";
             TrackVstPlugin = "";
             TrackFxvstPlugin = "";
@@ -47,6 +48,7 @@ namespace Halloumi.Shuffler.Forms
             TrackFxvstPlugin2 = "";
             MainMixerVstPluginParameters = "";
             MainMixerVstPlugin2Parameters = "";
+            MainMixerDspVstPluginParameters = "";
             SamplerVstPluginParameters = "";
             TrackVstPluginParameters = "";
             TrackFxvstPluginParameters = "";
@@ -70,6 +72,7 @@ namespace Halloumi.Shuffler.Forms
             DubReverbLoops = "";
             DubDelayFeedback = -1;
             DubReverbGain = 0;
+            DisabledVstPluginSlots = "";
             SamplerOutput = SoundOutput.Speakers;
             TrackOutput = SoundOutput.Speakers;
             MonitorVolume = 5;
@@ -141,6 +144,9 @@ namespace Halloumi.Shuffler.Forms
 
         public string MainMixerVstPlugin2 { get; set; }
 
+        /// <summary>The 64-bit build's Main Mixer DSP Effect: a VST in place of the WinAmp DSP (docs/64-bit.md).</summary>
+        public string MainMixerDspVstPlugin { get; set; }
+
         public string WaPlugin { get; set; }
 
         public string SamplerVstPlugin { get; set; }
@@ -156,6 +162,8 @@ namespace Halloumi.Shuffler.Forms
         public string MainMixerVstPluginParameters { get; set; }
 
         public string MainMixerVstPlugin2Parameters { get; set; }
+
+        public string MainMixerDspVstPluginParameters { get; set; }
 
         public string SamplerVstPluginParameters { get; set; }
 
@@ -240,6 +248,11 @@ namespace Halloumi.Shuffler.Forms
 
         /// <summary>The dub reverb's boost in dB, after its plug-in (Plugin Settings), 0 to 24.</summary>
         public int DubReverbGain { get; set; }
+
+        /// <summary>
+        ///     The VST slots switched off in Plugin Settings (loaded but bypassed), by name: "Main 1,Sampler 2".
+        /// </summary>
+        public string DisabledVstPluginSlots { get; set; }
 
         public SoundOutput SamplerOutput { get; set; }
 

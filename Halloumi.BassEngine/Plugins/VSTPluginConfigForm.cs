@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using Halloumi.Common.Helpers;
@@ -17,6 +18,12 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
         private ToolStripMenuItem _mnuVst;
         private VstPlugin _plugin;
         private Panel _pnlEditor;
+
+        /// <summary>Watches the plug-in's editor, to follow it when the plug-in resizes it (a zoom or size option).</summary>
+        private Timer _editorWatch;
+
+        /// <summary>The editor size the window was last fitted to.</summary>
+        private Size _fittedEditorSize;
 
         public VstPluginConfigForm(VstPlugin plugin)
         {
@@ -43,10 +50,6 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             FormBorderStyle = FormBorderStyle.SizableToolWindow;
             TopMost = true;
 
-            var borderSize = SystemInformation.BorderSize;
-            Width = plugin.EditorWidth + (borderSize.Width*2) + 15;
-            Height = plugin.EditorHeight + _menuStrip.Height + (borderSize.Height*2) + 35;
-
             var icon = ApplicationHelper.GetIcon();
             if (icon != null) Icon = icon;
 
@@ -54,9 +57,73 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
 
             BassVst.BASS_VST_EmbedEditor(plugin.Id, EditorPanelHandle);
             plugin.Form = this;
+            FitToEditor(GetEditorSize());
+
+            _editorWatch = new Timer { Interval = 500 };
+            _editorWatch.Tick += (sender, e) =>
+            {
+                if (!Visible || WindowState == FormWindowState.Minimized) return;
+                var size = GetEditorSize();
+                if (size != _fittedEditorSize) FitToEditor(size);
+            };
+            _editorWatch.Start();
 
             LoadPresets(plugin);
         }
+
+        /// <summary>
+        ///     Sizes the window's inside to the editor plus the menu. The client size, not the window size, so it
+        ///     doesn't depend on how thick Windows draws the frame and title bar.
+        /// </summary>
+        private void FitToEditor(Size editorSize)
+        {
+            _fittedEditorSize = editorSize;
+            ClientSize = new Size(editorSize.Width, editorSize.Height + _menuStrip.Height);
+        }
+
+        /// <summary>
+        ///     The editor's real size: how far the windows the plug-in made in the editor panel reach. Many plug-ins
+        ///     report their size only once the editor is open, so the size read when the plug-in was loaded is the
+        ///     fallback, after BASS's current report.
+        /// </summary>
+        private Size GetEditorSize()
+        {
+            var width = 0;
+            var height = 0;
+            for (var child = GetWindow(_pnlEditor.Handle, GwChild); child != IntPtr.Zero; child = GetWindow(child, GwHwndNext))
+            {
+                if (!GetWindowRect(child, out var rect)) continue;
+                var bottomRight = _pnlEditor.PointToClient(new Point(rect.Right, rect.Bottom));
+                width = Math.Max(width, bottomRight.X);
+                height = Math.Max(height, bottomRight.Y);
+            }
+            if (width > 0 && height > 0) return new Size(width, height);
+
+            var info = _plugin == null ? null : BassVst.BASS_VST_GetInfo(_plugin.Id);
+            if (info != null && info.editorWidth > 0 && info.editorHeight > 0)
+                return new Size(info.editorWidth, info.editorHeight);
+
+            return new Size(_plugin?.EditorWidth ?? 400, _plugin?.EditorHeight ?? 600);
+        }
+
+        private const uint GwHwndNext = 2;
+        private const uint GwChild = 5;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetWindowRect(IntPtr hWnd, out Rect lpRect);
 
         private void LoadPresets(VstPlugin plugin)
         {
@@ -96,6 +163,9 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             }
             else
             {
+                _editorWatch?.Stop();
+                _editorWatch?.Dispose();
+                _editorWatch = null;
                 _plugin = null;
             }
         }

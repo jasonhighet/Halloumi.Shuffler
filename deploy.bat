@@ -1,13 +1,12 @@
 @echo off
 
-rem deploy.bat      builds and deploys the 32-bit version to %LOCALAPPDATA%\Halloumi\Shuffler
-rem deploy.bat x64  builds and deploys the 64-bit version to %LOCALAPPDATA%\Halloumi\Shuffler64
-set BUILD_PLATFORM=x86
-set DEPLOY_DIR=%LOCALAPPDATA%\Halloumi\Shuffler
-if /i "%~1"=="x64" (
-    set BUILD_PLATFORM=x64
-    set DEPLOY_DIR=%LOCALAPPDATA%\Halloumi\Shuffler64
-)
+rem deploy.bat      builds and deploys the 64-bit version to %LOCALAPPDATA%\Halloumi\Shuffler64
+rem deploy.bat x86  builds and deploys the 32-bit version to %LOCALAPPDATA%\Halloumi\Shuffler (x32 also works)
+set BUILD_PLATFORM=x64
+set DEPLOY_DIR=%LOCALAPPDATA%\Halloumi\Shuffler64
+if /i "%~1"=="x86" set BUILD_PLATFORM=x86
+if /i "%~1"=="x32" set BUILD_PLATFORM=x86
+if "%BUILD_PLATFORM%"=="x86" set DEPLOY_DIR=%LOCALAPPDATA%\Halloumi\Shuffler
 
 for /f "usebackq tokens=*" %%i in (`"%PROGRAMFILES(X86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe`) do set MSBUILD=%%i
 

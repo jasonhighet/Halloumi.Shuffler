@@ -19,7 +19,13 @@ namespace Halloumi.Shuffler.Forms
 
         private ComponentFactory.Krypton.Toolkit.KryptonNumericUpDown _dubReverbGain;
 
-        private ComponentFactory.Krypton.Toolkit.KryptonTextBox _txtFind;
+        /// <summary>The On box at the end of each VST row, and the slot it switches on and off.</summary>
+        private readonly Dictionary<Halloumi.Common.Windows.Controls.CheckBox, VstPluginSlot> _onSwitches =
+            new Dictionary<Halloumi.Common.Windows.Controls.CheckBox, VstPluginSlot>();
+
+        /// <summary>Each VST list, and where to find the plug-in its slot has loaded now.</summary>
+        private readonly Dictionary<ComponentFactory.Krypton.Toolkit.KryptonComboBox, Func<string>> _vstLists =
+            new Dictionary<ComponentFactory.Krypton.Toolkit.KryptonComboBox, Func<string>>();
 
         /// <summary>Every VST plug-in in the VST folder, found once per BindData.</summary>
         private List<VstPluginModel> _vstPlugins = new List<VstPluginModel>();
@@ -29,32 +35,31 @@ namespace Halloumi.Shuffler.Forms
             InitializeComponent();
             BassPlayer = bassPlayer;
             AddDubReverbGain();
-            AddFindBox();
-            DisableWinampWhenUnsupported();
+            SetUpVstLists();
+            AddOnSwitches();
             BindData();
         }
 
-        /// <summary>WinAmp DSP plug-ins are 32-bit only: the 64-bit build greys the row out.</summary>
-        private void DisableWinampWhenUnsupported()
-        {
-            if (PluginHelper.WinampSupported) return;
-            title1.Text = "Main Mixer DSP Effect (32-bit only):";
-            cmbWAPlugins.Enabled = false;
-            btnWAPluginConfig.Enabled = false;
-        }
+        /// <summary>
+        ///     The Main Mixer DSP Effect row: WinAmp DSP plug-ins in the 32-bit build. WinAmp plug-ins are 32-bit
+        ///     only, so in the 64-bit build the same row lists VST plug-ins, for the main DSP slot, which runs last
+        ///     on the main mixer, where the WinAmp DSP was (docs/64-bit.md).
+        /// </summary>
+        private static bool DspRowIsVst => !PluginHelper.WinampSupported;
 
         /// <summary>
-        ///     The dub reverb's boost (dB), beside its plug-in list: a reverb at 100% wet is far quieter than the
-        ///     dry track. Heard straight away; saved with OK, and in Export.
+        ///     The dub reverb's boost (dB), on its own row under the reverb's plug-in: a reverb at 100% wet is far
+        ///     quieter than the dry track. Heard straight away; saved with OK, and in Export.
         /// </summary>
         private void AddDubReverbGain()
         {
             _dubReverbGain = new ComponentFactory.Krypton.Toolkit.KryptonNumericUpDown
             {
-                Dock = System.Windows.Forms.DockStyle.Right,
+                Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left,
+                Margin = cmbDubReverbVSTPlugins.Margin,
                 Minimum = 0,
                 Maximum = 24,
-                Width = 58
+                Width = 80
             };
             _dubReverbGain.ValueChanged += (sender, e) =>
             {
@@ -62,27 +67,22 @@ namespace Halloumi.Shuffler.Forms
             };
             var label = new Halloumi.Common.Windows.Controls.Label
             {
-                AutoSize = true,
-                Dock = System.Windows.Forms.DockStyle.Right,
-                Font = new System.Drawing.Font("Segoe UI", 9F),
-                Padding = new System.Windows.Forms.Padding(8, 5, 4, 0),
-                Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption,
-                Text = "Gain (dB):"
+                Dock = lblDubReverb.Dock,
+                Font = lblDubReverb.Font,
+                ForeColor = lblDubReverb.ForeColor,
+                Margin = lblDubReverb.Margin,
+                Padding = lblDubReverb.Padding,
+                Size = lblDubReverb.Size,
+                Style = lblDubReverb.Style,
+                Text = "Dub Reverb Gain (dB):"
             };
 
-            // the list, then the gain on its right, in the list's cell
-            var cell = new System.Windows.Forms.Panel
-            {
-                BackColor = System.Drawing.Color.Transparent,
-                Dock = System.Windows.Forms.DockStyle.Fill,
-                Margin = cmbDubReverbVSTPlugins.Margin
-            };
-            tblMain.Controls.Remove(cmbDubReverbVSTPlugins);
-            cmbDubReverbVSTPlugins.Margin = new System.Windows.Forms.Padding(0);
-            cell.Controls.Add(cmbDubReverbVSTPlugins);
-            cell.Controls.Add(label);
-            cell.Controls.Add(_dubReverbGain);
-            tblMain.Controls.Add(cell, 1, 9);
+            var rowHeight = tblMain.Height / tblMain.RowCount;
+            tblMain.RowCount++;
+            tblMain.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
+            tblMain.Controls.Add(label, 0, tblMain.RowCount - 1);
+            tblMain.Controls.Add(_dubReverbGain, 1, tblMain.RowCount - 1);
+            ClientSize = new System.Drawing.Size(ClientSize.Width, ClientSize.Height + rowHeight);
         }
 
         private BassPlayer BassPlayer { get; }
@@ -163,6 +163,9 @@ namespace Halloumi.Shuffler.Forms
         public string CurrentDubReverbVstPluginLocation =>
             BassPlayer.DubReverbVstPlugin == null ? "" : BassPlayer.DubReverbVstPlugin.Location;
 
+        public string MainDspVstPluginLocation =>
+            BassPlayer.MainDspVstPlugin == null ? "" : BassPlayer.MainDspVstPlugin.Location;
+
         public string CurrentWaPluginLocation
         {
             get { return BassPlayer.WaPlugin == null ? "" : BassPlayer.WaPlugin.Location; }
@@ -179,7 +182,10 @@ namespace Halloumi.Shuffler.Forms
         {
             if (_binding) return;
             if (cmbWAPlugins.SelectedIndex == -1) return;
-            LoadWaPlugin(cmbWAPlugins.SelectedValue.ToString());
+            if (DspRowIsVst)
+                LoadMainDspVstPlugin(cmbWAPlugins.SelectedValue.ToString());
+            else
+                LoadWaPlugin(cmbWAPlugins.SelectedValue.ToString());
         }
 
         private void cmbSampleVSTPlugins_SelectedIndexChanged(object sender, EventArgs e)
@@ -272,7 +278,7 @@ namespace Halloumi.Shuffler.Forms
                     Name = "(None)"
                 }
             };
-            plugins.AddRange(_vstPlugins.Where(plugin => plugin.Location == current || MatchesFind(plugin)));
+            plugins.AddRange(_vstPlugins);
 
             comboBox.DataSource = null;
             comboBox.Items.Clear();
@@ -288,6 +294,18 @@ namespace Halloumi.Shuffler.Forms
                 comboBox.SelectedIndex = i;
                 break;
             }
+            ClearHighlight(comboBox);
+        }
+
+        /// <summary>
+        ///     Windows highlights all the text of a list that can be typed in when its choice is set: leave the
+        ///     text plain, with nothing selected.
+        /// </summary>
+        private static void ClearHighlight(ComponentFactory.Krypton.Toolkit.KryptonComboBox comboBox)
+        {
+            if (comboBox.DropDownStyle != System.Windows.Forms.ComboBoxStyle.DropDown) return;
+            comboBox.SelectionStart = comboBox.Text.Length;
+            comboBox.SelectionLength = 0;
         }
 
         private void cmbTrackFXVSTPlugins_SelectedIndexChanged(object sender, EventArgs e)
@@ -299,6 +317,12 @@ namespace Halloumi.Shuffler.Forms
 
         private void btnWAPluginConfig_Click(object sender, EventArgs e)
         {
+            if (DspRowIsVst)
+            {
+                if (BassPlayer.MainDspVstPlugin != null) PluginHelper.ShowVstPluginConfig(BassPlayer.MainDspVstPlugin);
+                return;
+            }
+
             if (BassPlayer.WaPlugin == null) return;
             PluginHelper.ShowWaPluginConfig(BassPlayer.WaPlugin);
         }
@@ -316,6 +340,20 @@ namespace Halloumi.Shuffler.Forms
                 if (location == CurrentWaPluginLocation) return;
                 BassPlayer.UnloadAllWaPlugins();
                 if (location != "") BassPlayer.LoadWaPlugin(location);
+            }
+            catch (Exception e)
+            {
+                HandleException(e);
+            }
+        }
+
+        public void LoadMainDspVstPlugin(string location)
+        {
+            try
+            {
+                if (location == MainDspVstPluginLocation) return;
+                BassPlayer.ClearMainDspVstPlugin();
+                if (location != "") BassPlayer.LoadMainDspVstPlugin(location);
             }
             catch (Exception e)
             {
@@ -434,8 +472,10 @@ namespace Halloumi.Shuffler.Forms
                 .OrderBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            BindWaPlugins();
+            if (!DspRowIsVst) BindWaPlugins();
             BindAllVstPlugins();
+            foreach (var onSwitch in _onSwitches)
+                onSwitch.Key.Checked = BassPlayer.IsVstPluginEnabled(onSwitch.Value);
             _dubReverbGain.Value = Math.Max(0, Math.Min(24, (decimal)Math.Round(BassPlayer.DubReverbGain)));
 
             _binding = false;
@@ -445,6 +485,7 @@ namespace Halloumi.Shuffler.Forms
         {
             BindVstPlugins(cmbVSTPlugins, MainVstPluginLocation);
             BindVstPlugins(cmbMainMixerPlugins2, MainVstPluginLocation2);
+            if (DspRowIsVst) BindVstPlugins(cmbWAPlugins, MainDspVstPluginLocation);
             BindVstPlugins(cmbSamplerVSTPlugins, CurrentSamplerVstPluginLocation);
             BindVstPlugins(cmbSamplerVSTPlugins2, CurrentSamplerVstPluginLocation2);
             BindVstPlugins(cmbTrackVSTPlugins, CurrentTrackVstPluginLocation);
@@ -455,70 +496,153 @@ namespace Halloumi.Shuffler.Forms
         }
 
         /// <summary>
-        ///     True when every word in the Find box is in the plug-in's name or its path under the VST folder
-        ///     (so a vendor's folder name finds all its plug-ins).
+        ///     An On box at the end of each VST row: untick it to switch the effect off without choosing (None).
+        ///     The plug-in stays chosen and loaded, with its settings, but is bypassed; tick it to hear it again.
+        ///     Saved with OK, and in Export.
         /// </summary>
-        private bool MatchesFind(VstPluginModel plugin)
+        private void AddOnSwitches()
         {
-            var words = _txtFind.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length == 0) return true;
+            var rows = new List<KeyValuePair<int, VstPluginSlot>>
+            {
+                new KeyValuePair<int, VstPluginSlot>(1, new VstPluginSlot(PluginChannel.Main, 0)),
+                new KeyValuePair<int, VstPluginSlot>(2, new VstPluginSlot(PluginChannel.Main, 1)),
+                new KeyValuePair<int, VstPluginSlot>(3, new VstPluginSlot(PluginChannel.Tracks, 0)),
+                new KeyValuePair<int, VstPluginSlot>(4, new VstPluginSlot(PluginChannel.TrackSendFx, 0)),
+                new KeyValuePair<int, VstPluginSlot>(5, new VstPluginSlot(PluginChannel.TrackSendFx, 1)),
+                new KeyValuePair<int, VstPluginSlot>(6, new VstPluginSlot(PluginChannel.Sampler, 0)),
+                new KeyValuePair<int, VstPluginSlot>(7, new VstPluginSlot(PluginChannel.Sampler, 1)),
+                new KeyValuePair<int, VstPluginSlot>(8, new VstPluginSlot(PluginChannel.DubDelay, 0)),
+                new KeyValuePair<int, VstPluginSlot>(9, new VstPluginSlot(PluginChannel.DubReverb, 0))
+            };
+            // the WinAmp DSP (32-bit) has no bypass, so its row has no On box
+            if (DspRowIsVst) rows.Insert(0, new KeyValuePair<int, VstPluginSlot>(0, VstPluginSlot.MainDsp));
 
+            const int columnWidth = 70;
+            tblMain.ColumnCount++;
+            tblMain.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, columnWidth));
+            ClientSize = new System.Drawing.Size(ClientSize.Width + columnWidth, ClientSize.Height);
+
+            foreach (var row in rows)
+            {
+                var onSwitch = new Halloumi.Common.Windows.Controls.CheckBox
+                {
+                    AutoSize = false,
+                    Dock = System.Windows.Forms.DockStyle.Fill,
+                    Margin = new System.Windows.Forms.Padding(8, 8, 0, 0)
+                };
+                onSwitch.Values.Text = "On";
+                var slot = row.Value;
+                onSwitch.CheckedChanged += (sender, e) =>
+                {
+                    if (!_binding) BassPlayer.SetVstPluginEnabled(slot, onSwitch.Checked);
+                };
+                _onSwitches.Add(onSwitch, slot);
+                tblMain.Controls.Add(onSwitch, tblMain.ColumnCount - 1, row.Key);
+            }
+        }
+
+        /// <summary>
+        ///     Every VST list can be typed in to search it: the list drops down showing only the plug-ins whose name,
+        ///     or path under the VST folder (so a vendor's folder name finds all its plug-ins), has every word typed.
+        ///     Click one, or press Enter for the first, to load it. Leaving the list, or Escape, puts back the
+        ///     plug-in that is loaded. Clicking the arrow still shows the whole list, as before.
+        /// </summary>
+        private void SetUpVstLists()
+        {
+            if (DspRowIsVst) _vstLists.Add(cmbWAPlugins, () => MainDspVstPluginLocation);
+            _vstLists.Add(cmbVSTPlugins, () => MainVstPluginLocation);
+            _vstLists.Add(cmbMainMixerPlugins2, () => MainVstPluginLocation2);
+            _vstLists.Add(cmbTrackVSTPlugins, () => CurrentTrackVstPluginLocation);
+            _vstLists.Add(cmbTrackFXVSTPlugins, () => CurrentTrackFxvstPluginLocation);
+            _vstLists.Add(cmbTrackFXVSTPlugins2, () => CurrentTrackFxvstPluginLocation2);
+            _vstLists.Add(cmbSamplerVSTPlugins, () => CurrentSamplerVstPluginLocation);
+            _vstLists.Add(cmbSamplerVSTPlugins2, () => CurrentSamplerVstPluginLocation2);
+            _vstLists.Add(cmbVocalSendVSTPlugins, () => CurrentDubDelayVstPluginLocation);
+            _vstLists.Add(cmbDubReverbVSTPlugins, () => CurrentDubReverbVstPluginLocation);
+
+            // the lists' windows are made when the form is shown, which highlights their text again
+            Shown += (sender, e) =>
+            {
+                foreach (var list in _vstLists.Keys) ClearHighlight(list);
+                ActiveControl = btnOK;
+            };
+
+            foreach (var comboBox in _vstLists.Keys)
+            {
+                var list = comboBox;
+                list.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDown;
+                list.MaxDropDownItems = 20;
+                list.TextUpdate += (sender, e) => SearchVstList(list);
+                list.Leave += (sender, e) => ResetVstList(list);
+                list.KeyDown += (sender, e) =>
+                {
+                    if (e.KeyCode == System.Windows.Forms.Keys.Escape)
+                    {
+                        list.DroppedDown = false;
+                        ResetVstList(list);
+                        e.Handled = true;
+                    }
+                    else if (e.KeyCode == System.Windows.Forms.Keys.Enter && list.SelectedIndex == -1 && list.Items.Count > 0)
+                    {
+                        list.DroppedDown = false;
+                        list.SelectedIndex = 0;
+                        e.Handled = true;
+                    }
+                };
+            }
+        }
+
+        /// <summary>Narrows one list to the plug-ins matching what has been typed in it.</summary>
+        private void SearchVstList(ComponentFactory.Krypton.Toolkit.KryptonComboBox comboBox)
+        {
+            var text = comboBox.Text;
+            var words = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0)
+            {
+                ResetVstList(comboBox);
+                return;
+            }
+
+            var matches = _vstPlugins.Where(plugin => MatchesWords(plugin, words)).ToList();
+
+            _binding = true;
+            comboBox.DataSource = null;
+            comboBox.Items.Clear();
+            comboBox.DisplayMember = "Name";
+            comboBox.ValueMember = "Location";
+            comboBox.DataSource = matches;
+            comboBox.SelectedIndex = -1;
+            if (matches.Count > 0 && !comboBox.DroppedDown)
+            {
+                comboBox.DroppedDown = true;
+                System.Windows.Forms.Cursor.Current = System.Windows.Forms.Cursors.Default;
+            }
+            // dropping down or re-binding replaces the typed text: put it back, with the caret at the end
+            comboBox.Text = text;
+            comboBox.SelectionStart = text.Length;
+            comboBox.SelectionLength = 0;
+            _binding = false;
+        }
+
+        /// <summary>The whole list again, showing the plug-in that is loaded.</summary>
+        private void ResetVstList(ComponentFactory.Krypton.Toolkit.KryptonComboBox comboBox)
+        {
+            _binding = true;
+            BindVstPlugins(comboBox, _vstLists[comboBox]());
+            _binding = false;
+        }
+
+        /// <summary>
+        ///     True when every word is in the plug-in's name or its path under the VST folder.
+        /// </summary>
+        private static bool MatchesWords(VstPluginModel plugin, string[] words)
+        {
             var searchable = plugin.Name + " " + plugin.Location;
             var folder = PluginHelper.VstPluginsFolder;
             if (!string.IsNullOrEmpty(folder) && plugin.Location.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
                 searchable = plugin.Name + " " + plugin.Location.Substring(folder.Length);
 
             return words.All(word => searchable.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
-        }
-
-        /// <summary>
-        ///     The Find box above the lists: typing narrows every VST list at once. Clear shows them all again.
-        /// </summary>
-        private void AddFindBox()
-        {
-            _txtFind = new ComponentFactory.Krypton.Toolkit.KryptonTextBox
-            {
-                Dock = System.Windows.Forms.DockStyle.Fill,
-                StateCommon = { Content = { Font = new System.Drawing.Font("Segoe UI", 11F) } }
-            };
-            _txtFind.TextChanged += (sender, e) =>
-            {
-                _binding = true;
-                BindAllVstPlugins();
-                _binding = false;
-            };
-
-            var clear = new Halloumi.Common.Windows.Controls.Button
-            {
-                Dock = System.Windows.Forms.DockStyle.Right,
-                Width = 90,
-                Text = "Clear"
-            };
-            clear.Click += (sender, e) => _txtFind.Text = "";
-
-            var label = new Halloumi.Common.Windows.Controls.Label
-            {
-                AutoSize = true,
-                Dock = System.Windows.Forms.DockStyle.Left,
-                Font = new System.Drawing.Font("Segoe UI", 9F),
-                Padding = new System.Windows.Forms.Padding(0, 8, 8, 0),
-                Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption,
-                Text = "Find VST plug-in:"
-            };
-
-            var row = new System.Windows.Forms.Panel
-            {
-                BackColor = System.Drawing.Color.Transparent,
-                Dock = System.Windows.Forms.DockStyle.Top,
-                Height = 36,
-                Padding = new System.Windows.Forms.Padding(0, 0, 0, 6)
-            };
-            row.Controls.Add(_txtFind);
-            row.Controls.Add(clear);
-            row.Controls.Add(label);
-
-            pnlMain.Controls.Add(row);
-            ClientSize = new System.Drawing.Size(ClientSize.Width, ClientSize.Height + row.Height);
         }
 
         public void BindWaPlugins()
@@ -586,6 +710,11 @@ namespace Halloumi.Shuffler.Forms
                 mainVstPluginParameters2 = PluginHelper.GetVstPluginParameters(BassPlayer.MainVstPlugin2);
             settings.MainMixerVstPlugin2Parameters = mainVstPluginParameters2;
 
+            settings.MainMixerDspVstPlugin = MainDspVstPluginLocation;
+            settings.MainMixerDspVstPluginParameters = BassPlayer.MainDspVstPlugin == null
+                ? ""
+                : PluginHelper.GetVstPluginParameters(BassPlayer.MainDspVstPlugin);
+
             var samplerVstPlugin = "";
             if (BassPlayer.SamplerVstPlugin != null) samplerVstPlugin = BassPlayer.SamplerVstPlugin.Location;
             settings.SamplerVstPlugin = samplerVstPlugin;
@@ -640,6 +769,7 @@ namespace Halloumi.Shuffler.Forms
                 ? ""
                 : PluginHelper.GetVstPluginParameters(BassPlayer.DubReverbVstPlugin);
             settings.DubReverbGain = (int)_dubReverbGain.Value;
+            settings.DisabledVstPluginSlots = BassPlayer.DisabledVstPluginSlots;
 
             settings.Save();
             Close();
@@ -715,6 +845,11 @@ namespace Halloumi.Shuffler.Forms
                 mainVstPluginParameters2 = PluginHelper.GetVstPluginParameters(BassPlayer.MainVstPlugin2);
             settings.MainMixerVstPlugin2Parameters = mainVstPluginParameters2;
 
+            settings.MainMixerDspVstPlugin = MainDspVstPluginLocation;
+            settings.MainMixerDspVstPluginParameters = BassPlayer.MainDspVstPlugin == null
+                ? ""
+                : PluginHelper.GetVstPluginParameters(BassPlayer.MainDspVstPlugin);
+
             var samplerVstPlugin = "";
             if (BassPlayer.SamplerVstPlugin != null) samplerVstPlugin = BassPlayer.SamplerVstPlugin.Location;
             settings.SamplerVstPlugin = samplerVstPlugin;
@@ -769,6 +904,7 @@ namespace Halloumi.Shuffler.Forms
                 ? ""
                 : PluginHelper.GetVstPluginParameters(BassPlayer.DubReverbVstPlugin);
             settings.DubReverbGain = (int)_dubReverbGain.Value;
+            settings.DisabledVstPluginSlots = BassPlayer.DisabledVstPluginSlots;
 
             var filename = FileDialogHelper.SaveAs("Plugin Settings (*.PluginSettings.xml)|*.PluginSettings.xml", "");
             if (filename != "")
@@ -799,6 +935,13 @@ namespace Halloumi.Shuffler.Forms
             {
                 LoadMainMixerVstPlugin2(mainMixerVstPlugin2.Location);
                 PluginHelper.SetVstPluginParameters(BassPlayer.MainVstPlugin2, settings.MainMixerVstPlugin2Parameters);
+            }
+
+            var mainMixerDspVstPlugin = DspRowIsVst ? PluginHelper.FindVstPluginByLocation(settings.MainMixerDspVstPlugin) : null;
+            if (mainMixerDspVstPlugin != null)
+            {
+                LoadMainDspVstPlugin(mainMixerDspVstPlugin.Location);
+                PluginHelper.SetVstPluginParameters(BassPlayer.MainDspVstPlugin, settings.MainMixerDspVstPluginParameters ?? "");
             }
 
             var samplerVstPlugin = PluginHelper.FindVstPluginByLocation(settings.SamplerVstPlugin);
@@ -850,6 +993,7 @@ namespace Halloumi.Shuffler.Forms
                 PluginHelper.SetVstPluginParameters(BassPlayer.DubReverbVstPlugin, settings.DubReverbVstPluginParameters);
             }
             if (settings.DubReverbGain.HasValue) BassPlayer.DubReverbGain = settings.DubReverbGain.Value;
+            if (settings.DisabledVstPluginSlots != null) BassPlayer.DisabledVstPluginSlots = settings.DisabledVstPluginSlots;
 
             BindData();
         }

@@ -311,6 +311,9 @@ namespace Halloumi.Shuffler
             TryLoadPlugin(s.WaPlugin,                                  p => BassPlayer.LoadWaPlugin(p));
             TryLoadPluginWithParams(s.MainMixerVstPlugin,  p => BassPlayer.LoadMainVstPlugin(p, 0),        s.MainMixerVstPluginParameters,  () => BassPlayer.MainVstPlugin);
             TryLoadPluginWithParams(s.MainMixerVstPlugin2, p => BassPlayer.LoadMainVstPlugin(p, 1),        s.MainMixerVstPlugin2Parameters, () => BassPlayer.MainVstPlugin2);
+            // the main DSP slot stands in for the WinAmp DSP, so only where WinAmp can't run (the 64-bit build)
+            if (!PluginHelper.WinampSupported)
+                TryLoadPluginWithParams(s.MainMixerDspVstPlugin, p => BassPlayer.LoadMainDspVstPlugin(p), s.MainMixerDspVstPluginParameters, () => BassPlayer.MainDspVstPlugin);
             TryLoadPluginWithParams(s.SamplerVstPlugin,    p => BassPlayer.LoadSamplerVstPlugin(p, 0),    s.SamplerVstPluginParameters,    () => BassPlayer.SamplerVstPlugin);
             TryLoadPluginWithParams(s.SamplerVstPlugin2,   p => BassPlayer.LoadSamplerVstPlugin(p, 1),    s.SamplerVstPlugin2Parameters,   () => BassPlayer.SamplerVstPlugin2);
             TryLoadPluginWithParams(s.TrackVstPlugin,      p => BassPlayer.LoadTracksVstPlugin(p, 0),     s.TrackVstPluginParameters,      () => BassPlayer.TrackVstPlugin);
@@ -319,6 +322,7 @@ namespace Halloumi.Shuffler
             TryLoadPluginWithParams(s.VocalSendVstPlugin,  p => BassPlayer.LoadDubDelayVstPlugin(p),       s.VocalSendVstPluginParameters, () => BassPlayer.DubDelayVstPlugin);
             TryLoadPluginWithParams(s.DubReverbVstPlugin,  p => BassPlayer.LoadDubReverbVstPlugin(p),      s.DubReverbVstPluginParameters, () => BassPlayer.DubReverbVstPlugin);
             BassPlayer.DubReverbGain = s.DubReverbGain;
+            BassPlayer.DisabledVstPluginSlots = s.DisabledVstPluginSlots;
             BassPlayer.DubDelayNotes = s.VocalSendDelayNotes;
             // after the plug-in's saved parameters, which include its feedback knob
             if (s.DubDelayFeedback >= 0) BassPlayer.DubDelayFeedback = s.DubDelayFeedback / 100f;
@@ -359,6 +363,8 @@ namespace Halloumi.Shuffler
             s.MainMixerVstPlugin2           = SavePlugin(BassPlayer.MainVstPlugin2);
             s.MainMixerVstPluginParameters  = SavePluginParams(BassPlayer.MainVstPlugin);
             s.MainMixerVstPlugin2Parameters = SavePluginParams(BassPlayer.MainVstPlugin2);
+            s.MainMixerDspVstPlugin           = SavePlugin(BassPlayer.MainDspVstPlugin);
+            s.MainMixerDspVstPluginParameters = SavePluginParams(BassPlayer.MainDspVstPlugin);
 
             s.SamplerVstPlugin            = SavePlugin(BassPlayer.SamplerVstPlugin);
             s.SamplerVstPlugin2           = SavePlugin(BassPlayer.SamplerVstPlugin2);
@@ -378,6 +384,7 @@ namespace Halloumi.Shuffler
             s.VocalSendDelayNotes          = BassPlayer.DubDelayNotes;
             s.DubReverbVstPlugin           = SavePlugin(BassPlayer.DubReverbVstPlugin);
             s.DubReverbVstPluginParameters = SavePluginParams(BassPlayer.DubReverbVstPlugin);
+            s.DisabledVstPluginSlots       = BassPlayer.DisabledVstPluginSlots;
 
             s.ShuffleAfterShuffling    = ShuffleAfterShuffling;
             s.Mono                     = Mono;

@@ -489,10 +489,26 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
 
         public void ClearVstPlugin(PluginChannel channel, int index) => _desk.ClearVstPlugin(channel, index);
 
+        /// <summary>
+        ///     False when a plug-in slot is switched off in Plugin Settings: its plug-in stays loaded, with its
+        ///     settings, but is bypassed.
+        /// </summary>
+        public bool IsVstPluginEnabled(VstPluginSlot slot) => _desk.IsVstPluginEnabled(slot);
+
+        public void SetVstPluginEnabled(VstPluginSlot slot, bool enabled) => _desk.SetVstPluginEnabled(slot, enabled);
+
+        /// <summary>The slots switched off, as their names ("Main 1,Sampler 2"), for saving in the settings.</summary>
+        public string DisabledVstPluginSlots
+        {
+            get => _desk.DisabledVstPluginSlots;
+            set => _desk.DisabledVstPluginSlots = value;
+        }
+
         // Named slot members, kept for the plug-in settings screen.
 
         public VstPlugin MainVstPlugin => GetVstPlugin(PluginChannel.Main, 0);
         public VstPlugin MainVstPlugin2 => GetVstPlugin(PluginChannel.Main, 1);
+        public VstPlugin MainDspVstPlugin => GetVstPlugin(VstPluginSlot.MainDsp.Channel, VstPluginSlot.MainDsp.Index);
         public VstPlugin SamplerVstPlugin => GetVstPlugin(PluginChannel.Sampler, 0);
         public VstPlugin SamplerVstPlugin2 => GetVstPlugin(PluginChannel.Sampler, 1);
         public VstPlugin TrackVstPlugin => GetVstPlugin(PluginChannel.Tracks, 0);
@@ -502,6 +518,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public VstPlugin DubReverbVstPlugin => GetVstPlugin(PluginChannel.DubReverb, 0);
 
         public VstPlugin LoadMainVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Main, location, index);
+        public VstPlugin LoadMainDspVstPlugin(string location) => LoadVstPlugin(VstPluginSlot.MainDsp.Channel, location, VstPluginSlot.MainDsp.Index);
         public VstPlugin LoadSamplerVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Sampler, location, index);
         public VstPlugin LoadTracksVstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.Tracks, location, index);
         public VstPlugin LoadTrackSendFxvstPlugin(string location, int index) => LoadVstPlugin(PluginChannel.TrackSendFx, location, index);
@@ -509,6 +526,7 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public VstPlugin LoadDubReverbVstPlugin(string location) => LoadVstPlugin(PluginChannel.DubReverb, location, 0);
 
         public void ClearMainVstPlugin(int index) => ClearVstPlugin(PluginChannel.Main, index);
+        public void ClearMainDspVstPlugin() => ClearVstPlugin(VstPluginSlot.MainDsp.Channel, VstPluginSlot.MainDsp.Index);
         public void ClearSamplerVstPlugin(int index) => ClearVstPlugin(PluginChannel.Sampler, index);
         public void ClearTracksVstPlugin(int index) => ClearVstPlugin(PluginChannel.Tracks, index);
         public void ClearTrackSendFxvstPlugin(int index) => ClearVstPlugin(PluginChannel.TrackSendFx, index);

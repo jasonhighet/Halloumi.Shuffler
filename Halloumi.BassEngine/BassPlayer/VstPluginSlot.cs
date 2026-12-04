@@ -42,13 +42,20 @@ namespace Halloumi.Shuffler.AudioEngine.BassPlayer
         public int Index { get; }
 
         /// <summary>
-        ///     The nine slots BassPlayer offers: two on the main output, two on the sampler, one on
-        ///     the tracks, two on the track FX send, one on the dub delay and one on the dub reverb.
+        ///     The main output's DSP slot: in the 64-bit build, a VST in place of the WinAmp DSP (which is 32-bit
+        ///     only), run last of the main output's plug-ins. Shown as "Main Mixer DSP Effect" (docs/64-bit.md).
+        /// </summary>
+        public static readonly VstPluginSlot MainDsp = new VstPluginSlot(PluginChannel.Main, 2);
+
+        /// <summary>
+        ///     The ten slots BassPlayer offers: three on the main output (two, plus the DSP slot), two on the
+        ///     sampler, one on the tracks, two on the track FX send, one on the dub delay and one on the dub reverb.
         /// </summary>
         public static readonly IReadOnlyList<VstPluginSlot> All = new[]
         {
             new VstPluginSlot(PluginChannel.Main, 0),
             new VstPluginSlot(PluginChannel.Main, 1),
+            MainDsp,
             new VstPluginSlot(PluginChannel.Sampler, 0),
             new VstPluginSlot(PluginChannel.Sampler, 1),
             new VstPluginSlot(PluginChannel.Tracks, 0),

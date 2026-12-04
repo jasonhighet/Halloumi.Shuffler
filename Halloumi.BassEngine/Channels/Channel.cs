@@ -43,6 +43,42 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
             return index >= VstPlugins.Count() ? null : VstPlugins[index];
         }
 
+        /// <summary>The plug-in slots switched off (bypassed) in Plugin Settings: kept when the slot's plug-in changes.</summary>
+        private readonly HashSet<int> _disabledVstSlots = new HashSet<int>();
+
+        /// <summary>False when the slot is switched off: its plug-in stays loaded, with its settings, but is bypassed.</summary>
+        public bool IsVstPluginEnabled(int index)
+        {
+            lock (this)
+            {
+                return !_disabledVstSlots.Contains(index);
+            }
+        }
+
+        public void SetVstPluginEnabled(int index, bool enabled)
+        {
+            lock (this)
+            {
+                if (enabled)
+                    _disabledVstSlots.Remove(index);
+                else
+                    _disabledVstSlots.Add(index);
+                ApplyBypass(GetVstPlugin(index));
+            }
+        }
+
+        /// <summary>
+        ///     Bypasses the plug-in when its slot is switched off, or when its BPM sync is set to no note length
+        ///     (a delay set to 0 notes is muted).
+        /// </summary>
+        private void ApplyBypass(VstPlugin plugin)
+        {
+            if (plugin == null) return;
+            var syncMuted = BpmProvider != null && plugin.Parameters.Any(p => p.SyncToBpm && p.SyncNotes == 0);
+            var disabled = _disabledVstSlots.Contains(VstPlugins.IndexOf(plugin));
+            BassVst.BASS_VST_SetBypass(plugin.Id, disabled || syncMuted);
+        }
+
         public decimal SyncNotes
         {
             get { return _syncNotes; }
@@ -65,8 +101,8 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
 
         /// <summary>
         ///     The feedback of this channel's delay plug-ins (how long the echoes hang around), 0 to 1 across the
-        ///     feedback parameter's whole range. Null until set: the plug-ins keep their own setting. Plug-ins whose
-        ///     feedback parameter isn't known (<see cref="VstParameterPresets" />) are left alone.
+        ///     feedback parameter's usable range (up to its FeedbackMax). Null until set: the plug-ins keep their own
+        ///     setting. Plug-ins whose feedback parameter isn't known (<see cref="VstParameterPresets" />) are left alone.
         /// </summary>
         public float? Feedback
         {
@@ -75,7 +111,9 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
                 if (_feedback.HasValue) return _feedback;
                 var plugin = VstPlugins.FirstOrDefault(x => x != null && x.Parameters.Any(p => p.IsFeedback));
                 if (plugin == null) return null;
-                return BassVst.BASS_VST_GetParam(plugin.Id, plugin.Parameters.First(p => p.IsFeedback).Id);
+                var parameter = plugin.Parameters.First(p => p.IsFeedback);
+                var value = BassVst.BASS_VST_GetParam(plugin.Id, parameter.Id) / parameter.FeedbackMax;
+                return Math.Max(0f, Math.Min(1f, value));
             }
             set
             {
@@ -91,7 +129,7 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
         {
             if (plugin == null || !_feedback.HasValue) return;
             foreach (var parameter in plugin.Parameters.Where(x => x.IsFeedback))
-                BassVst.BASS_VST_SetParam(plugin.Id, parameter.Id, _feedback.Value);
+                BassVst.BASS_VST_SetParam(plugin.Id, parameter.Id, _feedback.Value * parameter.FeedbackMax);
         }
 
         private static void SetPluginSyncNotes(VstPlugin plugin, decimal syncNotes)
@@ -152,7 +190,15 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
             return levels;
         }
 
-        public VstPlugin LoadVstPlugin(string location, int index)
+        /// <summary>
+        ///     Loads a VST plug-in into a slot of this channel's chain.
+        /// </summary>
+        /// <param name="location">The plug-in's DLL.</param>
+        /// <param name="index">The slot.</param>
+        /// <param name="priority">
+        ///     Where it runs in the chain: higher runs first. Null for index + 1, so slot 2 runs before slot 1.
+        /// </param>
+        public VstPlugin LoadVstPlugin(string location, int index, int? priority = null)
         {
             if (VstPlugins.Count() > index
                 && VstPlugins[index] != null
@@ -166,10 +212,11 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
                 VstPlugins.Add(null);
             }
 
-            VstPlugins[index] = LoadAndApplyVstPlugin(location, index + 1);
+            VstPlugins[index] = LoadAndApplyVstPlugin(location, priority ?? index + 1);
 
             SetPluginBpm(VstPlugins[index]);
             SetPluginFeedback(VstPlugins[index]);
+            ApplyBypass(VstPlugins[index]);
             return VstPlugins[index];
         }
 
@@ -308,7 +355,7 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
             var syncParameters = plugin.Parameters.Where(p => p.SyncToBpm).ToList();
 
             var mutePlugin = syncParameters.Any(p => p.SyncNotes == 0);
-            BassVst.BASS_VST_SetBypass(plugin.Id, mutePlugin);
+            ApplyBypass(plugin);
 
             if (mutePlugin)
                 return;

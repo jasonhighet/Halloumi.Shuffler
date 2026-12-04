@@ -232,7 +232,7 @@ All dialogs live in `Halloumi.Shuffler/Forms/`.
 
 `Forms/frmPluginSettings.cs`
 
-Configure all plugin slots: select VST `.dll` files for each of the seven slots, configure the WinAmp DSP plugin, set delay notes for the FX send. Changes are applied live to `BassPlayer` and persisted via `ShufflerApplication.SaveSettings()`.
+Configure all plugin slots: select VST `.dll` files for each of the seven slots, configure the WinAmp DSP plugin, set delay notes for the FX send. Each VST list can be typed in to search just that list (name, or vendor folder under the VST folder): it drops down with the matches; click one or press Enter for the first, and leaving the list or Escape puts back the loaded plug-in. An **On** box at the end of each VST row switches that effect off without choosing (None): the plug-in stays chosen, loaded and configured, but is bypassed (not on the 32-bit WinAmp DSP row, which has no bypass). The dub reverb's gain has its own row at the bottom. **Config** opens the plug-in's own editor in a `VstPluginConfigForm` (`Halloumi.BassEngine/Plugins/`), sized to the windows the plug-in actually draws in it (not the size it reported on loading, which many plug-ins only know once the editor is open), and re-fitted when the plug-in resizes its editor. Changes are applied live to `BassPlayer` and persisted via `ShufflerApplication.SaveSettings()`.
 
 ### frmSettings
 
