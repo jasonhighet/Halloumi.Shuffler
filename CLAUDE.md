@@ -7,12 +7,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Do NOT use `dotnet build` on this project.** The .NET 9 SDK (and later) raises `MSB3823: Non-string resources require GenerateResourceUsePreserializedResources` on the WinForms `.resx` files, and setting that property breaks the .NET 4.8 WinForms build. Use Visual Studio's MSBuild directly instead:
 
 ```bash
-# Find MSBuild via vswhere and build the full solution (x86 Release)
+# Find MSBuild via vswhere and build the full solution (x86 Release; /p:Platform=x64 for 64-bit)
 "%PROGRAMFILES(X86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe
 # Then: MSBuild.exe Halloumi.Shuffler.sln /p:Platform=x86 /p:Configuration=Release /m
 ```
 
-The `deploy.bat` script at the repo root handles this automatically — use it for all builds.
+The `deploy.bat` script at the repo root handles this automatically — use it for all builds. `deploy.bat` builds and deploys 32-bit; `deploy.bat x64` builds and deploys 64-bit to `%LOCALAPPDATA%\Halloumi\Shuffler64`.
 
 ```bash
 # Restore NuGet packages (dotnet restore is fine for this)
@@ -21,7 +21,7 @@ dotnet restore Halloumi.Shuffler.sln
 
 There are no automated tests. The `Halloumi.Shuffler.TestHarness` project is a manual dev/debug harness (WinForms app), not a test framework.
 
-**Target constraints:** .NET Framework 4.8, x86, Windows only. Do not change target framework or platform — Bass.Net requires .NET 4.8 and x86.
+**Target constraints:** .NET Framework 4.8, Windows only, built as both x86 and x64 from the same code. Do not change the target framework: Bass.Net requires .NET 4.8. The 32-bit native BASS DLLs are in `Components\Bass.Net`, the 64-bit ones in `Components\Bass.Net\x64`. The 64-bit build has no WinAmp DSP (`PluginHelper.WinampSupported`) and keeps its own `Halloumi.Shuffler.Settings.x64.xml`. Code that passes pointers through BASS callbacks must work at both sizes. See [docs/64-bit.md](docs/64-bit.md).
 
 ## Project structure
 
@@ -148,7 +148,7 @@ The user has dyspraxia. Design for big mouse targets and menu clicks: right-clic
 ```
 %APPDATA%\Halloumi Shuffler\                  # per-user, folder named after the exe
 ├── Halloumi.Shuffler.Library.db              # SQLite track cache (Library.xml there is the pre-SQLite copy, migrated once)
-├── Halloumi.Shuffler.Settings.xml            # application settings
+├── Halloumi.Shuffler.Settings.xml            # application settings (the 64-bit build: Halloumi.Shuffler.Settings.x64.xml)
 ├── Halloumi.Shuffler.LibraryView.xml         # library screen filter and sort
 ├── Halloumi.Shuffler.WorkingPlaylist.xml     # current playlist
 ├── Halloumi.Shuffler.LoopLibrary.xml
@@ -179,4 +179,5 @@ Detailed docs are in `docs/`:
 - [docs/stems.md](docs/stems.md) — dub mode: pre-rendered stems (vocals, instrumental, drums, bass, other) for the current track as four dub channels with delay throws/pushes and reverb sends; design and build steps
 - [docs/loop-stems.md](docs/loop-stems.md) — loop stems (built): the tempo map from bar markers (Beat Map mode on the Shuffler Details waveform), the loop renderer, the Find Loops window (on the dub area, for the current track; CastingCouch's sample database, read-only), loop slots, and the loop channels on the dub area (Perc 1/2, Extra 1/2)
 - [docs/replay-gain.md](docs/replay-gain.md) — ReplayGain 2.0: measured and tagged when Shuffler Details first opens a track; played at tag + 6 dB preamp
+- [docs/64-bit.md](docs/64-bit.md) — the 64-bit build alongside the 32-bit one: native DLLs, no WinAmp DSP, its own settings file, the VST host tempo at 64-bit, VST3 notes
 - [docs/fade-suggestions.md](docs/fade-suggestions.md) — how fade positions are suggested, and the harness (`tools/fade-eval/`) that scores them against hand-set fades

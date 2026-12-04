@@ -21,6 +21,12 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
         /// </summary>
         public static string VstPluginsFolder { get; set; }
 
+        /// <summary>
+        ///     Whether WinAmp DSP plug-ins can be used: only in the 32-bit build. WinAmp plug-ins and bass_wadsp.dll
+        ///     are 32-bit only, so the 64-bit build has no WinAmp DSP (docs/64-bit.md).
+        /// </summary>
+        public static bool WinampSupported => !System.Environment.Is64BitProcess;
+
         static PluginHelper()
         {
             WaPluginsFolder = @"C:\Program Files (x86)\Winamp\Plugins\";
@@ -50,7 +56,7 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
         /// <param name="plugin">The WinAmp DSP plug-in.</param>
         public static void ShowWaPluginConfig(WaPlugin plugin)
         {
-            if (plugin == null) return;
+            if (plugin == null || !WinampSupported) return;
 
             BassWaDsp.BASS_WADSP_Config(plugin.Id);
         }
@@ -95,7 +101,7 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
         public static List<WaPlugin> FindWaPlugins()
         {
             var plugins = new List<WaPlugin>();
-            if (WaPluginsFolder == "") return plugins;
+            if (!WinampSupported || WaPluginsFolder == "" || !Directory.Exists(WaPluginsFolder)) return plugins;
 
             plugins = Directory.GetFiles(WaPluginsFolder, "dsp_*.dll", SearchOption.AllDirectories)
                 .Select(filename => new WaPlugin
@@ -164,11 +170,13 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
 
         public static List<VstPluginPreset> GetPluginPresets(VstPlugin plugin)
         {
-            var names = BassVst.BASS_VST_GetProgramNames(plugin.Id).ToList();
-            return names.Select(name => new VstPluginPreset()
+            // a plug-in can leave programs unnamed (null: AudioThing Outer Space) or give two the same name,
+            // so each preset's id is its position in the list
+            var names = BassVst.BASS_VST_GetProgramNames(plugin.Id) ?? new string[0];
+            return names.Select((name, index) => new VstPluginPreset()
             {
-                Id = names.IndexOf(name),
-                Name = name.Trim()
+                Id = index,
+                Name = (name ?? "").Trim()
             })
             .Where(x => x.Name != "")
             .ToList();

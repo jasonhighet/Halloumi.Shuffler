@@ -194,3 +194,6 @@ FakesAssemblies/
 
 # Visual Studio 6 workspace options file
 *.opt
+
+# the 64-bit native BASS DLLs are part of the repo (docs/64-bit.md)
+!Components/Bass.Net/x64/

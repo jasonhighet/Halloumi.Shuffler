@@ -242,7 +242,7 @@ A first version read the ring at "where the dry track is now", worked out from t
 - Set both VSTs to output only the effect (100% wet), or a channel is doubled while it's sent.
 - The delay length is synced to the BPM like Track FX's (`SetPluginBpm`, re-synced at each throw or push), using the dub delay's own length (`VocalSendDelayNotes`, saved). The reverb isn't synced.
 - Reverb send levels: `DubReverbVocals`, `DubReverbDrums`, `DubReverbOther` (0–100, saved when a slider is let go). As with Track FX, that only works for the delays Shuffler has presets for (Classic Delay, Bionic Supa Delay, Outerspace; Tape Delay doesn't listen to the host, see [audio-engine.md, Delay plug-ins](audio-engine.md#delay-plug-ins)). Other plug-ins keep their own timing. None bypasses the plug-in.
-- Shuffler is x86, so only 32-bit VSTs load.
+- The 32-bit build loads only 32-bit VSTs, and the 64-bit build only 64-bit ones (or jBridge `.64.dll` wrappers). See [64-bit.md](64-bit.md).
 
 ### Tests (2026-11-29)
 

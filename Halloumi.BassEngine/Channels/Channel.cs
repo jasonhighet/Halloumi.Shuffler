@@ -297,6 +297,9 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
             var bpm = BpmProvider.GetCurrentBpm();
             _hostTempo.Bpm = (float)bpm;
 
+            foreach (var parameter in plugin.Parameters.Where(x => x.HoldAt.HasValue))
+                BassVst.BASS_VST_SetParam(plugin.Id, parameter.Id, parameter.HoldAt.Value);
+
             if (!plugin.Parameters.Any(x => x.SyncToBpm))
                 return;
             var quarterNoteLength = BpmHelper.GetDefaultDelayLength(bpm);
@@ -360,7 +363,7 @@ namespace Halloumi.Shuffler.AudioEngine.Channels
         /// <param name="location">The file location of the WinAmp DSP DLL</param>
         public WaPlugin LoadWaPlugin(string location)
         {
-            if (location == "") return null;
+            if (location == "" || !PluginHelper.WinampSupported) return null;
 
             if (WaPlugin != null && WaPlugin.Location == location) return WaPlugin;
 

@@ -67,6 +67,13 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             public Dictionary<decimal, float> SyncNoteValues;
 
             /// <summary>
+            ///     A switch the plug-in needs in one position for the BPM sync to work (Outer Space's Sync on, so its
+            ///     time knob picks note lengths): set to this value each time the BPM is applied, so a saved or
+            ///     hand-moved setting can't leave it off. Null for every other parameter.
+            /// </summary>
+            public float? HoldAt;
+
+            /// <summary>
             ///     If true, this is the delay's feedback (how long the echoes hang around), moved across its whole range
             ///     by the channel's <see cref="Channels.Channel.Feedback" />.
             /// </summary>

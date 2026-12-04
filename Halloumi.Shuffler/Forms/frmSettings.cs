@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows.Forms;
 using Halloumi.Common.Windows.Forms;
 using Halloumi.Shuffler.AudioEngine.Helpers;
+using Halloumi.Shuffler.AudioEngine.Plugins;
 
 namespace Halloumi.Shuffler.Forms
 {
@@ -22,6 +23,13 @@ namespace Halloumi.Shuffler.Forms
             txtLibraryFolder.Text = settings.LibraryFolder;
             txtShufflerFolder.Text = settings.ShufflerFolder;
             txtWinampPluginFolder.Text = settings.WaPluginsFolder;
+            if (!PluginHelper.WinampSupported)
+            {
+                // WinAmp DSP plug-ins are 32-bit only (docs/64-bit.md)
+                txtWinampPluginFolder.IsRequired = false;
+                txtWinampPluginFolder.Enabled = false;
+                label3.Text = "Winamp Plugins Folder (32-bit only):";
+            }
             txtVSTPluginFolder.Text = settings.VstPluginsFolder;
             txtAnalogXScratchFolder.Text = settings.AnalogXScratchFolder;
             txtKeyFinderFolder.Text = settings.KeyFinderFolder;

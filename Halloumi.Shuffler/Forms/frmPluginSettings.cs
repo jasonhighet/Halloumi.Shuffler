@@ -24,7 +24,17 @@ namespace Halloumi.Shuffler.Forms
             InitializeComponent();
             BassPlayer = bassPlayer;
             AddDubReverbGain();
+            DisableWinampWhenUnsupported();
             BindData();
+        }
+
+        /// <summary>WinAmp DSP plug-ins are 32-bit only: the 64-bit build greys the row out.</summary>
+        private void DisableWinampWhenUnsupported()
+        {
+            if (PluginHelper.WinampSupported) return;
+            title1.Text = "Main Mixer DSP Effect (32-bit only):";
+            cmbWAPlugins.Enabled = false;
+            btnWAPluginConfig.Enabled = false;
         }
 
         /// <summary>

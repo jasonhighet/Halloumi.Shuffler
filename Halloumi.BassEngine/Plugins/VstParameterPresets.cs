@@ -27,6 +27,9 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             public Dictionary<decimal, float> SyncNoteValues;
 
             public bool IsFeedback;
+
+            /// <summary>A switch held at this value whenever the BPM is applied (see VstPluginParameter.HoldAt).</summary>
+            public float? HoldAt;
         }
 
         private static readonly List<Preset> Presets = new List<Preset>
@@ -51,18 +54,34 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             // Echomania: four delay lines, each timed by its own numerator and denominator, so only the feedback
             new Preset { Plugin = "Echomania v1_2", Parameter = "master feedback", IsFeedback = true },
 
-            new Preset { Plugin = "Outerspace X86", Parameter = "Repeat R", SyncToBpm = true, MinSyncMilliSeconds = 500M, MaxSyncMilliSeconds = 175M }
+            // Outer Space (AudioThing, 64-bit; it calls itself "Outer Space", the file is OuterSpace.dll). With its
+            // Sync switch on, the global repeat rate knob picks one of 14 note lengths of the host tempo, evenly
+            // spaced (step k at k/13): 1/1, 1/2D, 1/1T, 1/2, 1/4D, 1/2T, 1/4, 1/8D, 1/4T, 1/8, 1/16D, 1/8T, 1/16,
+            // 1/16T. The triplets aren't used. Intensity is the repeats. Measured 2026-12-04 (docs/audio-engine.md)
+            new Preset { Plugin = "Outer Space", Parameter = "Sync", HoldAt = 1f },
+            new Preset
+            {
+                Plugin = "Outer Space", Parameter = "Repeat Rate Glo", SyncToBpm = true,
+                SyncNoteValues = new Dictionary<decimal, float>
+                {
+                    { 1M, 0f / 13 }, { 0.75M, 1f / 13 }, { 0.5M, 3f / 13 }, { 0.375M, 4f / 13 }, { 0.25M, 6f / 13 },
+                    { 0.1875M, 7f / 13 }, { 0.125M, 9f / 13 }, { 0.09375M, 10f / 13 }, { 0.0625M, 12f / 13 }
+                }
+            },
+            new Preset { Plugin = "Outer Space", Parameter = "Intensity", IsFeedback = true }
         };
 
         /// <summary>Applies what is known about this parameter of this plug-in, if anything.</summary>
         public static void Apply(VstPlugin plugin, VstPlugin.VstPluginParameter parameter)
         {
-            var file = Path.GetFileNameWithoutExtension(plugin.Location ?? "");
+            var file = WithoutBridgeMarks(Path.GetFileNameWithoutExtension(plugin.Location ?? ""));
+            var name = WithoutBridgeMarks(plugin.Name);
             var preset = Presets.FirstOrDefault(p =>
-                (Same(plugin.Name, p.Plugin) || Same(file, p.Plugin)) && Same(parameter.Name?.Trim(), p.Parameter));
+                (Same(name, p.Plugin) || Same(file, p.Plugin)) && Same(parameter.Name?.Trim(), p.Parameter));
             if (preset == null) return;
 
             parameter.IsFeedback = preset.IsFeedback;
+            parameter.HoldAt = preset.HoldAt;
             if (!preset.SyncToBpm) return;
 
             parameter.SyncToBpm = true;
@@ -72,6 +91,19 @@ namespace Halloumi.Shuffler.AudioEngine.Plugins
             parameter.SyncNoteValues = preset.SyncNoteValues;
             parameter.VariableSyncNotes = true;
             parameter.SyncNotes = 0.25M;
+        }
+
+        /// <summary>
+        ///     A 32-bit plug-in wrapped for 64-bit by jBridge calls itself "[jBridge]Classic Delay" and its file is
+        ///     "Classic Delay.64.dll": both are the same plug-in as "Classic Delay" (docs/64-bit.md).
+        /// </summary>
+        private static string WithoutBridgeMarks(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            const string bridge = "[jBridge]";
+            if (name.StartsWith(bridge, StringComparison.OrdinalIgnoreCase)) name = name.Substring(bridge.Length);
+            if (name.EndsWith(".64", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 3);
+            return name.Trim();
         }
 
         private static bool Same(string a, string b)

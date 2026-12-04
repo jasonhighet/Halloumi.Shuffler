@@ -148,6 +148,7 @@ The FX send channel lets you route the track audio through an effects chain and 
 
 - **Time in milliseconds** (`SyncToBpm`, a min/max in ms, linear or log): `Channel.SetPluginBpm` turns the BPM and the channel's note length (`SyncNotes`) into the knob value.
 - **Time as note steps** (`SyncNoteValues`: knob value per note length): the plug-in times the note from the host tempo, so only the note length is set. The nearest step is used. With a tie (dotted notes) the longer one wins.
+- **A switch held for the sync** (`HoldAt`): set to that value each time the BPM is applied, so a saved setting or the plug-in's own editor can't leave it off (Outer Space's `Sync`).
 - **Feedback** (`IsFeedback`): `Channel.Feedback` (0 to 1) moves it across its whole range. It is null until set, and then the plug-ins keep their own value. Only the dub delay uses it (Stems strip, **Feedback**).
 
 **Host tempo.** Each channel answers its plug-ins' `audioMasterGetTime` calls with the current BPM (`Channels/VstHostTempo.cs`, through `BASS_VST_SetCallback`). Without that answer `BASS_VST` reports 120 BPM. The plug-in asks from inside its processing on the mixer thread, so the BPM is a field set by `SetPluginBpm` and nothing waits on a lock.
@@ -160,7 +161,7 @@ Measured by sending a click through each plug-in and timing the echoes:
 | Bionic Supa Delay | `delay time`, four steps of the host tempo: ½, ¼, ⅛, 1/16 (knob quarters). About 3 ms late | `delay feedback` |
 | Echomania | Four lines, each timed by a numerator and denominator: not synced | `master feedback`. Self-oscillates near the top |
 | Tape Delay (SynthEdit) | `time`, 60–1500 ms | `feedb` |
-| Outerspace | `Repeat R` | — |
+| Outer Space (AudioThing, 64-bit) | `Repeat Rate Glo` with `Sync` held on: 14 even steps of the host tempo (step k at k/13: 1/1, 1/2D, 1/1T, 1/2, 1/4D, 1/2T, 1/4, 1/8D, 1/4T, 1/8, 1/16D, 1/8T, 1/16, 1/16T; triplets unused). On time at 120 and 140 BPM once the tape speed settles: a change of rate glides (its Rate Ballistic), like a real tape echo | `Intensity` |
 
 **Tape Delay ignores parameters set by the host.** Its display changes but the sound doesn't, with or without a message loop, its editor open, or a host tempo, which it never asks for. Only its own editor changes it, so Shuffler can neither sync nor feed it back. Its entries are kept in case a version does listen.
 

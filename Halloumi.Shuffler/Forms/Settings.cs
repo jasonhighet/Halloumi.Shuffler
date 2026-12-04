@@ -1,4 +1,5 @@
 ﻿using Halloumi.Shuffler.AudioEngine.Helpers;
+using System;
 using System.IO;
 using Halloumi.Common.Helpers;
 using Halloumi.Shuffler.AudioEngine.Channels;
@@ -293,14 +294,30 @@ namespace Halloumi.Shuffler.Forms
 
         public bool Mono { get; set; }
 
+        /// <summary>
+        ///     The settings file. The 64-bit build keeps its own (Halloumi.Shuffler.Settings.x64.xml) so that the two
+        ///     builds don't overwrite each other's plug-in choices: a 32-bit VST can't load in the 64-bit build, nor
+        ///     the other way round. See docs/64-bit.md.
+        /// </summary>
+        private static string SettingsFile => Path.Combine(ApplicationHelper.GetUserDataPath(),
+            Environment.Is64BitProcess ? "Halloumi.Shuffler.Settings.x64.xml" : "Halloumi.Shuffler.Settings.xml");
+
         private static Settings LoadSetttings()
         {
             var settings = new Settings();
             try
             {
-                var filename = Path.Combine(ApplicationHelper.GetUserDataPath(), "Halloumi.Shuffler.Settings.xml");
+                var filename = SettingsFile;
                 if (File.Exists(filename))
-                    settings = SerializationHelper<Settings>.FromXmlFile(filename);
+                    return SerializationHelper<Settings>.FromXmlFile(filename);
+
+                // first 64-bit run: start from the 32-bit settings, with the plug-ins moved to their 64-bit copies
+                var x86File = Path.Combine(ApplicationHelper.GetUserDataPath(), "Halloumi.Shuffler.Settings.xml");
+                if (Environment.Is64BitProcess && File.Exists(x86File))
+                {
+                    settings = SerializationHelper<Settings>.FromXmlFile(x86File);
+                    settings.UseX64Plugins();
+                }
             }
             catch
             {
@@ -310,10 +327,57 @@ namespace Halloumi.Shuffler.Forms
             return settings;
         }
 
+        /// <summary>
+        ///     Points the VST folder and each VST slot at the 64-bit copy of the plug-in where one is installed: the same
+        ///     file under Program Files instead of Program Files (x86), or a ".64.dll" beside either (Classic Delay.64.dll).
+        ///     A slot with no 64-bit copy keeps its path; it won't load until another plug-in is chosen. The WinAmp
+        ///     plug-in is dropped (32-bit only).
+        /// </summary>
+        private void UseX64Plugins()
+        {
+            var folder = ToX64Path(VstPluginsFolder);
+            if (Directory.Exists(folder)) VstPluginsFolder = folder;
+
+            MainMixerVstPlugin = FindX64Plugin(MainMixerVstPlugin);
+            MainMixerVstPlugin2 = FindX64Plugin(MainMixerVstPlugin2);
+            SamplerVstPlugin = FindX64Plugin(SamplerVstPlugin);
+            SamplerVstPlugin2 = FindX64Plugin(SamplerVstPlugin2);
+            TrackVstPlugin = FindX64Plugin(TrackVstPlugin);
+            TrackFxvstPlugin = FindX64Plugin(TrackFxvstPlugin);
+            TrackFxvstPlugin2 = FindX64Plugin(TrackFxvstPlugin2);
+            VocalSendVstPlugin = FindX64Plugin(VocalSendVstPlugin);
+            DubReverbVstPlugin = FindX64Plugin(DubReverbVstPlugin);
+            WaPlugin = "";
+        }
+
+        private static string FindX64Plugin(string location)
+        {
+            if (string.IsNullOrEmpty(location)) return location;
+
+            var x64 = ToX64Path(location);
+            var candidates = new[]
+            {
+                Path.ChangeExtension(x64, ".64.dll"),
+                x64,
+                Path.ChangeExtension(location, ".64.dll")
+            };
+            foreach (var candidate in candidates)
+                if (candidate != location && File.Exists(candidate)) return candidate;
+
+            return location;
+        }
+
+        private static string ToX64Path(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return path;
+            const string x86Folder = @"\Program Files (x86)";
+            var at = path.IndexOf(x86Folder, StringComparison.OrdinalIgnoreCase);
+            return at < 0 ? path : path.Substring(0, at) + @"\Program Files" + path.Substring(at + x86Folder.Length);
+        }
+
         public void Save()
         {
-            var filename = Path.Combine(ApplicationHelper.GetUserDataPath(), "Halloumi.Shuffler.Settings.xml");
-            SafeFile.ToXmlFile<Settings>(this, filename);
+            SafeFile.ToXmlFile<Settings>(this, SettingsFile);
         }
     }
 }
