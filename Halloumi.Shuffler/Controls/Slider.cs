@@ -1,6 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.Reflection;
 using System.Windows.Forms;
 using ComponentFactory.Krypton.Toolkit;
 using Halloumi.Common.Windows.Controls;
@@ -238,6 +239,61 @@ namespace Halloumi.Shuffler.Controls
         private void Slider_MouseDown(object sender, MouseEventArgs e)
         {
             _slidingWithMouse = true;
+        }
+
+        /// <summary>
+        /// Clicking the track jumps the knob to the click, instead of MediaSlider's
+        /// step-by-LargeChange. The knob is then under the pointer, so the base
+        /// control treats the press as a grab and a drag carries on from there.
+        /// </summary>
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && Orientation == Orientation.Horizontal)
+                JumpToPointer(e.X);
+
+            base.OnMouseDown(e);
+        }
+
+        private static readonly MethodInfo ValueFromPosMethod = typeof(MediaSlider.MediaSlider)
+            .GetMethod("ValueFromPos", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly MethodInfo TrackRectangleMethod = typeof(MediaSlider.MediaSlider)
+            .GetMethod("GetTrackRectangle", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly MethodInfo ButtonRectangleMethod = typeof(MediaSlider.MediaSlider)
+            .GetMethod("GetButtonRectangle", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly FieldInfo ScrolledField = typeof(MediaSlider.MediaSlider)
+            .GetField("Scrolled", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private void JumpToPointer(int x)
+        {
+            if (ValueFromPosMethod == null || TrackRectangleMethod == null || ButtonRectangleMethod == null)
+                return;
+
+            try
+            {
+                var button = (Rectangle)ButtonRectangleMethod.Invoke(this, null);
+                if (x >= button.Left && x <= button.Right) return; // on the knob: a normal grab
+
+                // MediaSlider measures positions as the knob's left edge from the track's start
+                var track = (Rectangle)TrackRectangleMethod.Invoke(this, null);
+                var position = x - track.Left - button.Width / 2.0;
+                position = Math.Max(0, Math.Min(position, track.Width - button.Width));
+
+                var value = (int)ValueFromPosMethod.Invoke(this, new object[] { position });
+                value = Math.Max(Minimum, Math.Min(Maximum, value));
+                if (value == base.Value) return;
+                base.Value = value;
+
+                // setting Value doesn't raise Scrolled, which the volume sliders listen to
+                var scrolled = ScrolledField?.GetValue(this) as Delegate;
+                scrolled?.DynamicInvoke(this, EventArgs.Empty);
+            }
+            catch
+            {
+                // leave MediaSlider's own click behaviour in place
+            }
         }
 
         /// <summary>

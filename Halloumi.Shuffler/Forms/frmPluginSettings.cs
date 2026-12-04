@@ -19,11 +19,17 @@ namespace Halloumi.Shuffler.Forms
 
         private ComponentFactory.Krypton.Toolkit.KryptonNumericUpDown _dubReverbGain;
 
+        private ComponentFactory.Krypton.Toolkit.KryptonTextBox _txtFind;
+
+        /// <summary>Every VST plug-in in the VST folder, found once per BindData.</summary>
+        private List<VstPluginModel> _vstPlugins = new List<VstPluginModel>();
+
         public frmPluginSettings(BassPlayer bassPlayer)
         {
             InitializeComponent();
             BassPlayer = bassPlayer;
             AddDubReverbGain();
+            AddFindBox();
             DisableWinampWhenUnsupported();
             BindData();
         }
@@ -252,7 +258,11 @@ namespace Halloumi.Shuffler.Forms
             }
         }
 
-        private void BindDubVstPlugins(ComponentFactory.Krypton.Toolkit.KryptonComboBox comboBox, string current)
+        /// <summary>
+        ///     Fills one VST list with the plug-ins that match the Find box. The plug-in already loaded in that
+        ///     slot stays in its list even when it doesn't match, so filtering never changes what is loaded.
+        /// </summary>
+        private void BindVstPlugins(ComponentFactory.Krypton.Toolkit.KryptonComboBox comboBox, string current)
         {
             var plugins = new List<VstPluginModel>
             {
@@ -262,12 +272,7 @@ namespace Halloumi.Shuffler.Forms
                     Name = "(None)"
                 }
             };
-            plugins.AddRange(PluginHelper.FindVstPlugins()
-                .Select(plugin => new VstPluginModel
-                {
-                    Location = plugin.Location,
-                    Name = plugin.Name
-                }));
+            plugins.AddRange(_vstPlugins.Where(plugin => plugin.Location == current || MatchesFind(plugin)));
 
             comboBox.DataSource = null;
             comboBox.Items.Clear();
@@ -420,19 +425,100 @@ namespace Halloumi.Shuffler.Forms
         {
             _binding = true;
 
+            _vstPlugins = PluginHelper.FindVstPlugins()
+                .Select(plugin => new VstPluginModel
+                {
+                    Location = plugin.Location,
+                    Name = plugin.Name
+                })
+                .OrderBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             BindWaPlugins();
-            BindMainVstPlugins();
-            BindMainVstPlugins2();
-            BindSamplerVstPlugins();
-            BindSamplerVstPlugins2();
-            BindTrackVstPlugins();
-            BindTrackFxvstPlugins();
-            BindTrackFxvstPlugins2();
-            BindDubVstPlugins(cmbVocalSendVSTPlugins, CurrentDubDelayVstPluginLocation);
-            BindDubVstPlugins(cmbDubReverbVSTPlugins, CurrentDubReverbVstPluginLocation);
+            BindAllVstPlugins();
             _dubReverbGain.Value = Math.Max(0, Math.Min(24, (decimal)Math.Round(BassPlayer.DubReverbGain)));
 
             _binding = false;
+        }
+
+        private void BindAllVstPlugins()
+        {
+            BindVstPlugins(cmbVSTPlugins, MainVstPluginLocation);
+            BindVstPlugins(cmbMainMixerPlugins2, MainVstPluginLocation2);
+            BindVstPlugins(cmbSamplerVSTPlugins, CurrentSamplerVstPluginLocation);
+            BindVstPlugins(cmbSamplerVSTPlugins2, CurrentSamplerVstPluginLocation2);
+            BindVstPlugins(cmbTrackVSTPlugins, CurrentTrackVstPluginLocation);
+            BindVstPlugins(cmbTrackFXVSTPlugins, CurrentTrackFxvstPluginLocation);
+            BindVstPlugins(cmbTrackFXVSTPlugins2, CurrentTrackFxvstPluginLocation2);
+            BindVstPlugins(cmbVocalSendVSTPlugins, CurrentDubDelayVstPluginLocation);
+            BindVstPlugins(cmbDubReverbVSTPlugins, CurrentDubReverbVstPluginLocation);
+        }
+
+        /// <summary>
+        ///     True when every word in the Find box is in the plug-in's name or its path under the VST folder
+        ///     (so a vendor's folder name finds all its plug-ins).
+        /// </summary>
+        private bool MatchesFind(VstPluginModel plugin)
+        {
+            var words = _txtFind.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0) return true;
+
+            var searchable = plugin.Name + " " + plugin.Location;
+            var folder = PluginHelper.VstPluginsFolder;
+            if (!string.IsNullOrEmpty(folder) && plugin.Location.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                searchable = plugin.Name + " " + plugin.Location.Substring(folder.Length);
+
+            return words.All(word => searchable.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        /// <summary>
+        ///     The Find box above the lists: typing narrows every VST list at once. Clear shows them all again.
+        /// </summary>
+        private void AddFindBox()
+        {
+            _txtFind = new ComponentFactory.Krypton.Toolkit.KryptonTextBox
+            {
+                Dock = System.Windows.Forms.DockStyle.Fill,
+                StateCommon = { Content = { Font = new System.Drawing.Font("Segoe UI", 11F) } }
+            };
+            _txtFind.TextChanged += (sender, e) =>
+            {
+                _binding = true;
+                BindAllVstPlugins();
+                _binding = false;
+            };
+
+            var clear = new Halloumi.Common.Windows.Controls.Button
+            {
+                Dock = System.Windows.Forms.DockStyle.Right,
+                Width = 90,
+                Text = "Clear"
+            };
+            clear.Click += (sender, e) => _txtFind.Text = "";
+
+            var label = new Halloumi.Common.Windows.Controls.Label
+            {
+                AutoSize = true,
+                Dock = System.Windows.Forms.DockStyle.Left,
+                Font = new System.Drawing.Font("Segoe UI", 9F),
+                Padding = new System.Windows.Forms.Padding(0, 8, 8, 0),
+                Style = Halloumi.Common.Windows.Controls.LabelStyle.Caption,
+                Text = "Find VST plug-in:"
+            };
+
+            var row = new System.Windows.Forms.Panel
+            {
+                BackColor = System.Drawing.Color.Transparent,
+                Dock = System.Windows.Forms.DockStyle.Top,
+                Height = 36,
+                Padding = new System.Windows.Forms.Padding(0, 0, 0, 6)
+            };
+            row.Controls.Add(_txtFind);
+            row.Controls.Add(clear);
+            row.Controls.Add(label);
+
+            pnlMain.Controls.Add(row);
+            ClientSize = new System.Drawing.Size(ClientSize.Width, ClientSize.Height + row.Height);
         }
 
         public void BindWaPlugins()
@@ -464,241 +550,6 @@ namespace Halloumi.Shuffler.Forms
                 var plugin = cmbWAPlugins.Items[i] as WaPluginModel;
                 if (plugin != null && plugin.Location != CurrentWaPluginLocation) continue;
                 cmbWAPlugins.SelectedIndex = i;
-                break;
-            }
-        }
-
-        public void BindMainVstPlugins()
-        {
-            var plugins = new List<VstPluginModel>
-            {
-                new VstPluginModel
-                {
-                    Location = "",
-                    Name = "(None)"
-                }
-            };
-            plugins.AddRange(PluginHelper.FindVstPlugins()
-                .Select(plugin => new VstPluginModel
-                {
-                    Location = plugin.Location,
-                    Name = plugin.Name
-                }));
-
-            cmbVSTPlugins.DataSource = null;
-            cmbVSTPlugins.Items.Clear();
-            cmbVSTPlugins.DisplayMember = "Name";
-            cmbVSTPlugins.ValueMember = "Location";
-            cmbVSTPlugins.DataSource = plugins;
-
-            cmbVSTPlugins.SelectedIndex = 0;
-            for (var i = 0; i < cmbVSTPlugins.Items.Count; i++)
-            {
-                var plugin = cmbVSTPlugins.Items[i] as VstPluginModel;
-                if (plugin == null || plugin.Location != MainVstPluginLocation) continue;
-                cmbVSTPlugins.SelectedIndex = i;
-                break;
-            }
-        }
-
-        public void BindMainVstPlugins2()
-        {
-            var plugins = new List<VstPluginModel>
-            {
-                new VstPluginModel
-                {
-                    Location = "",
-                    Name = "(None)"
-                }
-            };
-            plugins.AddRange(PluginHelper.FindVstPlugins()
-                .Select(plugin => new VstPluginModel
-                {
-                    Location = plugin.Location,
-                    Name = plugin.Name
-                }));
-
-            cmbMainMixerPlugins2.DataSource = null;
-            cmbMainMixerPlugins2.Items.Clear();
-            cmbMainMixerPlugins2.DisplayMember = "Name";
-            cmbMainMixerPlugins2.ValueMember = "Location";
-            cmbMainMixerPlugins2.DataSource = plugins;
-
-            cmbMainMixerPlugins2.SelectedIndex = 0;
-            for (var i = 0; i < cmbMainMixerPlugins2.Items.Count; i++)
-            {
-                var plugin = cmbMainMixerPlugins2.Items[i] as VstPluginModel;
-                if (plugin == null || plugin.Location != MainVstPluginLocation2) continue;
-                cmbMainMixerPlugins2.SelectedIndex = i;
-                break;
-            }
-        }
-
-        public void BindSamplerVstPlugins()
-        {
-            var plugins = new List<VstPluginModel>
-            {
-                new VstPluginModel
-                {
-                    Location = "",
-                    Name = "(None)"
-                }
-            };
-
-            foreach (var plugin in PluginHelper.FindVstPlugins())
-            {
-                var model = new VstPluginModel
-                {
-                    Location = plugin.Location,
-                    Name = plugin.Name
-                };
-                plugins.Add(model);
-            }
-
-            cmbSamplerVSTPlugins.DataSource = null;
-            cmbSamplerVSTPlugins.Items.Clear();
-            cmbSamplerVSTPlugins.DisplayMember = "Name";
-            cmbSamplerVSTPlugins.ValueMember = "Location";
-            cmbSamplerVSTPlugins.DataSource = plugins;
-
-            cmbSamplerVSTPlugins.SelectedIndex = 0;
-            for (var i = 0; i < cmbSamplerVSTPlugins.Items.Count; i++)
-            {
-                var plugin = cmbSamplerVSTPlugins.Items[i] as VstPluginModel;
-                if (plugin == null || plugin.Location != CurrentSamplerVstPluginLocation) continue;
-                cmbSamplerVSTPlugins.SelectedIndex = i;
-                break;
-            }
-        }
-
-        public void BindSamplerVstPlugins2()
-        {
-            var plugins = new List<VstPluginModel>
-            {
-                new VstPluginModel
-                {
-                    Location = "",
-                    Name = "(None)"
-                }
-            };
-            plugins.AddRange(PluginHelper.FindVstPlugins()
-                .Select(plugin => new VstPluginModel
-                {
-                    Location = plugin.Location,
-                    Name = plugin.Name
-                }));
-
-            cmbSamplerVSTPlugins2.DataSource = null;
-            cmbSamplerVSTPlugins2.Items.Clear();
-            cmbSamplerVSTPlugins2.DisplayMember = "Name";
-            cmbSamplerVSTPlugins2.ValueMember = "Location";
-            cmbSamplerVSTPlugins2.DataSource = plugins;
-
-            cmbSamplerVSTPlugins2.SelectedIndex = 0;
-            for (var i = 0; i < cmbSamplerVSTPlugins2.Items.Count; i++)
-            {
-                var plugin = cmbSamplerVSTPlugins2.Items[i] as VstPluginModel;
-                if (plugin == null || plugin.Location != CurrentSamplerVstPluginLocation2) continue;
-                cmbSamplerVSTPlugins2.SelectedIndex = i;
-                break;
-            }
-        }
-
-        public void BindTrackVstPlugins()
-        {
-            var plugins = new List<VstPluginModel>
-            {
-                new VstPluginModel
-                {
-                    Location = "",
-                    Name = "(None)"
-                }
-            };
-            plugins.AddRange(PluginHelper.FindVstPlugins()
-                .Select(plugin => new VstPluginModel
-                {
-                    Location = plugin.Location,
-                    Name = plugin.Name
-                }));
-
-            cmbTrackVSTPlugins.DataSource = null;
-            cmbTrackVSTPlugins.Items.Clear();
-            cmbTrackVSTPlugins.DisplayMember = "Name";
-            cmbTrackVSTPlugins.ValueMember = "Location";
-            cmbTrackVSTPlugins.DataSource = plugins;
-
-            cmbTrackVSTPlugins.SelectedIndex = 0;
-            for (var i = 0; i < cmbTrackVSTPlugins.Items.Count; i++)
-            {
-                var plugin = cmbTrackVSTPlugins.Items[i] as VstPluginModel;
-                if (plugin != null && plugin.Location != CurrentTrackVstPluginLocation) continue;
-                cmbTrackVSTPlugins.SelectedIndex = i;
-                break;
-            }
-        }
-
-        public void BindTrackFxvstPlugins()
-        {
-            var plugins = new List<VstPluginModel>
-            {
-                new VstPluginModel
-                {
-                    Location = "",
-                    Name = "(None)"
-                }
-            };
-            plugins.AddRange(PluginHelper.FindVstPlugins()
-                .Select(plugin => new VstPluginModel
-                {
-                    Location = plugin.Location,
-                    Name = plugin.Name
-                }));
-
-            cmbTrackFXVSTPlugins.DataSource = null;
-            cmbTrackFXVSTPlugins.Items.Clear();
-            cmbTrackFXVSTPlugins.DisplayMember = "Name";
-            cmbTrackFXVSTPlugins.ValueMember = "Location";
-            cmbTrackFXVSTPlugins.DataSource = plugins;
-
-            cmbTrackFXVSTPlugins.SelectedIndex = 0;
-            for (var i = 0; i < cmbTrackFXVSTPlugins.Items.Count; i++)
-            {
-                var plugin = cmbTrackFXVSTPlugins.Items[i] as VstPluginModel;
-                if (plugin != null && plugin.Location != CurrentTrackFxvstPluginLocation) continue;
-                cmbTrackFXVSTPlugins.SelectedIndex = i;
-                break;
-            }
-        }
-
-        public void BindTrackFxvstPlugins2()
-        {
-            var plugins = new List<VstPluginModel>
-            {
-                new VstPluginModel
-                {
-                    Location = "",
-                    Name = "(None)"
-                }
-            };
-            plugins.AddRange(PluginHelper.FindVstPlugins()
-                .Select(plugin => new VstPluginModel
-                {
-                    Location = plugin.Location,
-                    Name = plugin.Name
-                }));
-
-            cmbTrackFXVSTPlugins2.DataSource = null;
-            cmbTrackFXVSTPlugins2.Items.Clear();
-            cmbTrackFXVSTPlugins2.DisplayMember = "Name";
-            cmbTrackFXVSTPlugins2.ValueMember = "Location";
-            cmbTrackFXVSTPlugins2.DataSource = plugins;
-
-            cmbTrackFXVSTPlugins2.SelectedIndex = 0;
-            for (var i = 0; i < cmbTrackFXVSTPlugins2.Items.Count; i++)
-            {
-                var plugin = cmbTrackFXVSTPlugins2.Items[i] as VstPluginModel;
-                if (plugin != null && plugin.Location != CurrentTrackFxvstPluginLocation2) continue;
-                cmbTrackFXVSTPlugins2.SelectedIndex = i;
                 break;
             }
         }
